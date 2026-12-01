@@ -22,6 +22,7 @@ from browser_conversation_lifecycle import (
 
 ROOT = Path(__file__).resolve().parents[1]
 CARD = ".hermes-ui-html-card"
+SKELETON = ".hermes-ui-html-slot.is-pending"
 USER = {"role": "user", "content": "Show the browser fixture."}
 FENCE = "```"
 INTERACTIVE = """<button id="increment" type="button">Increment</button>
@@ -124,6 +125,8 @@ def deliver(state: Path, stream: str, index: int, name: str, data: dict) -> None
 def run_stream(page, state: Path, mode: str, stream: str) -> None:
     from playwright.sync_api import expect
 
+    motion = "no-preference" if mode == "transparent_stream" else "reduce"
+    page.emulate_media(reduced_motion=motion)
     sid = import_session(page, [USER])
     page.evaluate(
         """([sid, stream, mode]) => {
@@ -135,20 +138,42 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
         }""",
         [sid, stream, mode],
     )
-    deliver(state, stream, 0, "token", {"text": PREFIX})
+    deliver(state, stream, 0, "token", {"text": f"**Summary**\n\n{FENCE}ui-html\n"})
     only_final = mode == "hide_all_activity"
+    skeleton = page.locator(SKELETON)
     if not only_final:
-        expect(page.locator("#liveAssistantTurn")).to_contain_text("id=\"count\"")
+        expect(skeleton).to_have_count(1)
+        expect(skeleton).to_be_visible()
+        animation = skeleton.evaluate("slot => getComputedStyle(slot, '::before').animationName")
+        assert animation == ("none" if motion == "reduce" else "hermes-ui-html-shimmer")
+        skeleton.evaluate("slot => { window.initialSkeleton = slot; }")
+    else:
+        expect(skeleton).to_have_count(0)
     expect(page.locator(CARD)).to_have_count(0)
-    deliver(state, stream, 1, "token", {"text": FENCE})
+    deliver(state, stream, 1, "token", {"text": INTERACTIVE})
     if not only_final:
-        expect(page.locator("#liveAssistantTurn")).to_be_visible()
+        expect(page.locator("#liveAssistantTurn")).to_contain_text('id="count"')
+        assert 'id="count"' not in page.locator("#liveAssistantTurn").inner_text()
+        assert skeleton.evaluate("slot => slot === window.initialSkeleton")
+    deliver(state, stream, 2, "token", {"text": FENCE})
     page.wait_for_timeout(200)
     expect(page.locator(CARD)).to_have_count(0)
-    deliver(state, stream, 2, "token", {"text": "\n"})
+    expect(skeleton).to_have_count(0 if only_final else 1)
+    held_template = []
+    if mode == "compact_worklog":
+        page.route("**/extensions/generative-ui/sandbox.html", lambda route: held_template.append(route))
+    deliver(state, stream, 3, "token", {"text": "\n"})
+    if mode == "compact_worklog":
+        expect(page.locator(CARD)).to_have_count(1)
+        expect(skeleton).to_be_visible()
+        expect(page.locator(f"{CARD} iframe")).to_be_hidden()
+        with page.expect_response("**/extensions/generative-ui/sandbox.html"):
+            held_template[0].continue_()
+        page.unroute("**/extensions/generative-ui/sandbox.html")
     if not only_final:
         first = page.frame_locator(f"{CARD} iframe")
         expect(first.locator("#count")).to_have_text("0")
+        expect(skeleton).to_have_count(0)
         expect(first.locator("#entities")).to_have_text("<value>")
         first.locator("#increment").click()
         expect(first.locator("#count")).to_have_text("1")
@@ -156,9 +181,10 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
         page.evaluate("id => { window.originalGuiFrame = document.getElementById(id); }", frame_id)
 
     second_block = f"\n{FENCE}ui-html\n<div id=\"second\">Second</div>\n{FENCE}"
-    deliver(state, stream, 3, "token", {"text": ORDINARY + second_block})
+    deliver(state, stream, 4, "token", {"text": ORDINARY + second_block})
     if not only_final:
-        expect(page.locator("#liveAssistantTurn")).to_contain_text("Second")
+        expect(skeleton).to_have_count(1)
+        assert 'id="second"' not in page.locator("#liveAssistantTurn").inner_text()
     expect(page.locator(CARD)).to_have_count(0 if only_final else 1)
     final = PREFIX + FENCE + "\n" + ORDINARY + second_block
     payload = page.evaluate(
@@ -167,11 +193,12 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
           pending_user_message: null})""",
         final,
     )
-    deliver(state, stream, 4, "done", {"session": payload, "stream_id": stream})
+    deliver(state, stream, 5, "done", {"session": payload, "stream_id": stream})
     page.wait_for_function("() => !S.busy && !document.getElementById('liveAssistantTurn')")
     expect(page.locator(CARD)).to_have_count(2)
     page.wait_for_function("""() => [...document.querySelectorAll('.hermes-ui-html-card iframe')]
       .some(frame => frame.hasAttribute('srcdoc') && parseFloat(frame.style.height) < 60)""")
+    expect(skeleton).to_have_count(0)
     if only_final:
         frame_id = page.locator(f"{CARD} iframe").first.get_attribute("id")
         page.evaluate("id => { window.originalGuiFrame = document.getElementById(id); }", frame_id)

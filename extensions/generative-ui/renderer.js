@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const {blocks} = window.HermesUiHtmlProtocol;
+  const {inspect} = window.HermesUiHtmlProtocol;
   const transcript = document.getElementById('msgInner');
   const scroller = document.getElementById('messages');
   if (!transcript || !scroller) return;
@@ -63,7 +63,7 @@
     scheduleScan();
   }
 
-  function makeCard(view, source) {
+  function makeCard(view, source, slot) {
     const id = 'hermes-ui-html-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
     const node = element('div', 'hermes-ui-html-card');
     const frame = element('iframe');
@@ -75,7 +75,7 @@
     frame.style.height = '280px';
     node.append(frame);
 
-    const card = {id, node, frame, source, view};
+    const card = {id, node, frame, source, view, slot};
     layer.append(node);
     layoutObserver.observe(node);
     frames.set(id, card);
@@ -95,6 +95,7 @@
   }
 
   function freeCard(card) {
+    if (card.source === null) return;
     clearTimeout(card.timer);
     frames.delete(card.id);
     layoutObserver.unobserve(card.node);
@@ -112,6 +113,10 @@
     } else if (type === 'resize' && Number.isFinite(height) && height >= 0) {
       const px = `${Math.min(720, Math.ceil(height))}px`;
       if (card.frame.style.height !== px) card.frame.style.height = px;
+      if (!card.ready) {
+        card.ready = true;
+        scheduleLayout();
+      }
     }
   });
 
@@ -128,7 +133,7 @@
     const seenParts = new Map();
     const liveTurn = document.getElementById('liveAssistantTurn');
     for (const body of transcript.querySelectorAll(projectionSelector)) {
-      if (body.closest('[hidden], [aria-hidden="true"], details:not([open])')) continue;
+      if (body.closest('[hidden], [aria-hidden="true"], details:not([open]), .assistant-segment-worklog-source')) continue;
       const segment = body.parentElement;
       const turn = segment.closest('.assistant-turn');
       if (turn.dataset.sessionId && turn.dataset.sessionId !== sessionId) continue;
@@ -140,7 +145,7 @@
         // There may be an inline copy and a Worklog copy of the same prose.
         const existing = projections.get(key);
         if (!existing || (existing.body.parentElement.dataset.anchorSceneProse && !segment.dataset.anchorSceneProse)) {
-          projections.set(key, {key, body, text: projected.text, live: true, stream: projected.streamId, user});
+          projections.set(key, {key, body, text: projected.source ?? projected.text, live: true, stream: projected.streamId, user});
         }
       } else {
         const index = segment.dataset.sessionMsgIdx;
@@ -162,7 +167,7 @@
   function previewBlocks(view) {
     const cached = parsed.get(view.body);
     if (cached?.text === view.text && cached.live === view.live) return cached.result;
-    const result = view.text.includes('ui-html') ? blocks(view.text, !view.live) : [];
+    const result = inspect(view.text, !view.live);
     parsed.set(view.body, {text: view.text, live: view.live, result});
     return result;
   }
@@ -174,19 +179,34 @@
       .replaceAll('&quot;', '"').replaceAll('&#39;', "'");
   }
 
-  function matchingCode(code, source) {
+  function matchingCode(code, source, live) {
     const actual = code.textContent.trim();
     const expected = source.replace(/\r\n?/g, '\n').trim();
-    return actual === expected || actual === visibleCode(visibleCode(expected));
+    const decoded = visibleCode(visibleCode(expected));
+    return live ? expected.startsWith(actual) || decoded.startsWith(actual)
+      : actual === expected || actual === decoded;
+  }
+
+  function setPending(slot, pending) {
+    if (slot.classList.contains('is-pending') === pending) return;
+    slot.classList.toggle('is-pending', pending);
+    if (pending) {
+      slot.setAttribute('role', 'status');
+      slot.setAttribute('aria-label', document.documentElement.lang.startsWith('zh') ? '正在生成图表' : 'Generating chart');
+    } else {
+      slot.removeAttribute('role');
+      slot.removeAttribute('aria-label');
+    }
   }
 
   function place(card, body, pre, usedSlots, usedSources) {
     let slot = card.slot;
-    if (!slot || slot.parentElement !== (pre?.parentElement ?? body)) {
+    if (!slot) {
       slot = element('div', 'hermes-ui-html-slot');
-      slot.setAttribute('aria-owns', card.id);
       card.slot = slot;
     }
+    if (card.id && slot.getAttribute('aria-owns') !== card.id) slot.setAttribute('aria-owns', card.id);
+    setPending(slot, !card.ready && (card.view.live || slot.classList.contains('is-pending')));
     if (pre) {
       let before = pre;
       const previous = pre.previousElementSibling;
@@ -196,7 +216,7 @@
       }
       if (slot.nextElementSibling !== before) before.before(slot);
       usedSources.add(pre);
-    } else if (!slot.isConnected) {
+    } else if (slot.parentElement !== body) {
       body.append(slot);
     }
     usedSlots.add(slot);
@@ -218,17 +238,24 @@
     const usedSlots = new Set();
     const usedSources = new Set();
     for (const view of collectViews()) {
-      const found = previewBlocks(view);
-      if (!found.length) continue;
+      if (!view.text.includes('ui-html')) continue;
+      const {closed, pending} = previewBlocks(view);
+      if (!closed.length && pending === null) continue;
       let previousIndex = -1;
-      const available = [...view.body.querySelectorAll('pre > code.language-ui-html')]
+      // The incremental renderer uses the bare language class. The settled
+      // Markdown renderer uses a language-* class for the same fence.
+      const available = [...view.body.querySelectorAll('pre > code:is(.ui-html, .language-ui-html)')]
         .filter(code => !code.closest('blockquote, li, details'));
-      for (const [ordinal, source] of found.entries()) {
-        const position = available.findIndex((code, index) => index > previousIndex && matchingCode(code, source));
+      const found = pending === null ? closed : [...closed, pending];
+      for (const [ordinal, text] of found.entries()) {
+        const isPending = ordinal === closed.length;
+        const source = isPending ? null : text;
+        const position = available.findIndex((code, index) => index > previousIndex && matchingCode(code, text, view.live));
         if (position === -1 && !view.live) continue;
         if (position !== -1) previousIndex = position;
         const key = `${view.key}:${ordinal}`;
-        let card = cards.get(key);
+        const previous = cards.get(key);
+        let card = previous;
         if (card?.source !== source || usedCards.has(card)) card = undefined;
         if (!card && !view.live) {
           // A live segment and its settled row use different core indices.
@@ -236,7 +263,8 @@
           card = [...cards.values()].find(old => old.view.live && !usedCards.has(old) && old.source === source
             && ((view.stream && old.view.stream === view.stream) || (view.user && old.view.user === view.user)));
         }
-        card ??= makeCard(view, source);
+        const slot = previous?.source === null ? previous.slot : undefined;
+        card ??= isPending ? {source, slot} : makeCard(view, source, slot);
         card.view = view;
         next.set(key, card);
         usedCards.add(card);
@@ -266,14 +294,18 @@
     layoutFrame = 0;
     const origin = layer.getBoundingClientRect();
     for (const card of cards.values()) {
-      if (card.failed) continue;
+      if (card.failed || card.source === null) continue;
       const rect = card.slot.getBoundingClientRect();
       card.node.hidden = !rect.width;
       if (!rect.width) continue;
       card.node.style.left = `${rect.left - origin.left}px`;
       card.node.style.top = `${rect.top - origin.top}px`;
       card.node.style.width = `${rect.width}px`;
-      card.slot.style.height = `${card.node.offsetHeight}px`;
+      if (card.ready) {
+        card.slot.style.height = `${card.node.offsetHeight}px`;
+        setPending(card.slot, false);
+        card.node.classList.add('is-ready');
+      }
     }
   }
 
@@ -299,7 +331,14 @@
     const view = event.detail;
     if (view.body) liveBodies.set(view.body, view);
     liveProse.set(`live-prose:${view.streamId}:${view.segment}`, view);
-    scheduleScan();
+    if ((view.source ?? view.text).includes('ui-html')) {
+      // The core notification is synchronous with the streamed Markdown paint.
+      // Replace the visible code before the browser can paint that frame.
+      if (scanFrame) cancelAnimationFrame(scanFrame);
+      scan();
+    } else {
+      scheduleScan();
+    }
   });
   document.documentElement.dataset.hermesUiHtml = '1';
   scheduleScan();

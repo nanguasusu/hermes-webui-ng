@@ -19,6 +19,9 @@
 .hermes-ui-html-card {
   position: absolute;
   pointer-events: auto;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
 }
 
 .hermes-ui-html-card iframe {
@@ -26,4 +29,43 @@
   width: 100%;
   border: 0;
   background: transparent;
+}
+
+.hermes-ui-html-slot.is-pending {
+  position: relative;
+  min-height: clamp(132px, 34vw, 224px);
+}
+
+.hermes-ui-html-slot.is-pending::before {
+  content: "";
+  position: absolute;
+  inset: 12px 0;
+  background: linear-gradient(100deg,
+    color-mix(in srgb, var(--text) 8%, transparent) 25%,
+    color-mix(in srgb, var(--text) 16%, transparent) 50%,
+    color-mix(in srgb, var(--text) 8%, transparent) 75%);
+  background-size: 220% 100%;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 29% 10px no-repeat,
+    linear-gradient(#000 0 0) 4% 100% / 12% 36% no-repeat,
+    linear-gradient(#000 0 0) 24% 100% / 12% 58% no-repeat,
+    linear-gradient(#000 0 0) 44% 100% / 12% 46% no-repeat,
+    linear-gradient(#000 0 0) 64% 100% / 12% 76% no-repeat,
+    linear-gradient(#000 0 0) 84% 100% / 12% 63% no-repeat;
+  animation: hermes-ui-html-shimmer 1.5s ease-in-out infinite;
+}
+
+.hermes-ui-html-card.is-ready {
+  visibility: visible;
+  opacity: 1;
+}
+
+@keyframes hermes-ui-html-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -85% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hermes-ui-html-slot.is-pending::before { animation: none; }
+  .hermes-ui-html-card { transition: none; }
 }

@@ -2,8 +2,8 @@
   'use strict';
 
   // Other fences also have to be consumed so a Markdown example cannot start a UI block.
-  function blocks(markdown, settled) {
-    const found = [];
+  function inspect(markdown, settled) {
+    const closed = [];
     let fence = null;
     const lines = /[^\r\n]*(?:\r\n|[\r\n]|$)/g;
     for (const match of markdown.matchAll(lines)) {
@@ -16,7 +16,7 @@
       if (fence) {
         if (run[0] !== fence.char || run.length < fence.length || info.trim()) continue;
         if (!complete && !settled) break;
-        if (fence.ui) found.push(markdown.slice(fence.start, match.index));
+        if (fence.ui) closed.push(markdown.slice(fence.start, match.index));
         fence = null;
       } else if (complete && (run[0] !== '`' || !info.includes('`'))) {
         fence = {
@@ -27,8 +27,15 @@
         };
       }
     }
-    return found;
+    return {
+      closed,
+      pending: !settled && fence?.ui ? markdown.slice(fence.start) : null,
+    };
   }
 
-  window.HermesUiHtmlProtocol = Object.freeze({blocks});
+  function blocks(markdown, settled) {
+    return inspect(markdown, settled).closed;
+  }
+
+  window.HermesUiHtmlProtocol = Object.freeze({inspect, blocks});
 })();

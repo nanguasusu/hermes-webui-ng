@@ -6023,12 +6023,12 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       : _stripXmlToolCalls(assistantText.slice(segmentStart));
   }
   // The incremental renderer creates code nodes before their Markdown fences
-  // close. Pass extensions the source of the visible projection, including its
-  // trailing newline, without changing the transcript or parser.
-  function _notifyLiveAssistantMarkdown(text){
+  // close. Give extensions the received source as well as the visible fade
+  // prefix so an inline preview does not have to wait for hidden words to fade.
+  function _notifyLiveAssistantMarkdown(text, source=text){
     if(typeof document==='undefined'||!document.documentElement?.dataset.hermesUiHtml) return;
     document.dispatchEvent(new CustomEvent('hermes:live-assistant-markdown',{
-      detail:{body:assistantBody,sessionId:activeSid,streamId,segment:_anchorSegmentSeq(),text},
+      detail:{body:assistantBody,sessionId:activeSid,streamId,segment:_anchorSegmentSeq(),text,source},
     }));
   }
   function _drainStreamFadeBeforeDone(onDone){
@@ -6040,7 +6040,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const caughtUp=_renderStreamingFadeMarkdown(target);
       const anchorProcessText=_streamFadeDomText||target;
       if(anchorProcessText) _upsertAnchorProcessProse(anchorProcessText);
-      _notifyLiveAssistantMarkdown(anchorProcessText);
+      _notifyLiveAssistantMarkdown(anchorProcessText,target);
       scrollIfPinned();
       if(caughtUp){
         // parser_end can flush pending markdown text; include that final text in
@@ -6086,7 +6086,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const fadeText=_streamFadeDomText||displayText;
       if(!skipAnchorProcessProse) _upsertAnchorProcessProse(fadeText);
       if(typeof _syncLiveWorklogReasonsForAnchor==='function') _syncLiveWorklogReasonsForAnchor(assistantRow, fadeText);
-      _notifyLiveAssistantMarkdown(fadeText);
+      _notifyLiveAssistantMarkdown(fadeText,displayText);
       return;
     }
     if(_smdParser){
@@ -6477,7 +6477,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
         if(typeof _syncLiveWorklogReasonsForAnchor==='function') _syncLiveWorklogReasonsForAnchor(assistantRow, displayText);
       }
       if(anchorProcessText) _upsertAnchorProcessProse(anchorProcessText);
-      _notifyLiveAssistantMarkdown(anchorProcessText);
+      _notifyLiveAssistantMarkdown(anchorProcessText,displayText);
       scrollIfPinned();
       _throttledSnapshotLiveTurn();
     };

@@ -6,7 +6,7 @@ The first supported WebUI baseline is `3568724525` (`exp-v0.52.666`). Use the We
 
 ## Protocol
 
-An assistant opens a top-level backtick fence with exactly `ui-html`, emits a self-contained HTML fragment, and closes the fence on its own line. A complete closing line mounts while visible replies stream. Final answer only mode displays previews with the final answer. The terminal render also recognizes a closing fence at the end of the answer. Instructions and summaries can remain ordinary Markdown.
+An assistant opens a top-level backtick fence with exactly `ui-html`, emits a self-contained HTML fragment, and closes the fence on its own line. While visible replies stream, a placeholder covers the code from the opening fence until the preview has measured its content. A complete closing line starts the preview. Final answer only mode displays previews with the final answer. The terminal render also recognizes a closing fence at the end of the answer. Instructions and summaries can remain ordinary Markdown.
 
 ````markdown
 ```ui-html
@@ -54,7 +54,7 @@ Copy the repository's `skills/generative-ui/SKILL.md` into `$HERMES_HOME/skills/
 
 ## Rendering and isolation
 
-- The extension observes visible assistant Markdown and uses the raw source for fence detection. The WebUI sends a page-local `hermes:live-assistant-markdown` event when the extension is enabled. Its detail carries the rendered body, session, stream, segment and visible Markdown. The event has no storage or SSE wire changes.
+- The extension observes visible assistant Markdown and uses the raw source for fence detection. The WebUI sends a page-local `hermes:live-assistant-markdown` event when the extension is enabled. Its detail carries the rendered body, session, stream, segment, visible Markdown and the source received so far. The event has no storage or SSE wire changes.
 - A layout slot sits near each fenced block. The iframe stays in a separate layer of the same scroll container, outside WebUI transcript rewrites. A normal rerender or live-to-final handoff preserves the open iframe and its interaction state. Switching sessions or virtualizing a row out of view releases its preview; opening it again renders from the saved Markdown.
 - Previews follow the chat's text color, font and theme. The frame is transparent and fits its reported content height up to 720 CSS pixels. Browser diagnostics show script errors. If the preview document fails to load, its code block becomes visible in the message again.
 - The frame uses `srcdoc`, an opaque origin, and `sandbox="allow-scripts"`. Its CSP blocks network fetches, external resources and nested frames by default. The parent accepts readiness and height messages from the matching frame window and identifier. The iframe has no API bridge into WebUI.
