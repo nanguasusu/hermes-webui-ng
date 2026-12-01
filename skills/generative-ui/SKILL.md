@@ -1,7 +1,7 @@
 ---
 name: generative-ui
 description: Render interactive answers in Hermes WebUI.
-version: 1.0.0
+version: 1.0.1
 metadata:
   hermes:
     tags: [webui, visualization, html, svg]
@@ -35,13 +35,19 @@ Here is the weekly breakdown. Select a bar for its value.
   section { padding: .8rem; color: var(--ui-foreground); }
 </style>
 <script>
-  document.getElementById('detail-button').addEventListener('click', () => {
-    document.getElementById('detail').textContent = 'Monday: 18';
-  });
+  (() => {
+    const button = document.getElementById('detail-button');
+    const detail = document.getElementById('detail');
+    button.addEventListener('click', () => {
+      detail.textContent = 'Monday: 18';
+    });
+  })();
 </script>
 ```
 ````
 
 Include the relevant data directly and label the units. Use inline CSS, plain browser JavaScript, and inline SVG. Use responsive widths, a viewBox for SVG, semantic controls and visible focus. Use `--ui-background` and `--ui-foreground` for colors that follow the WebUI theme.
+
+Wrap inline script declarations in an immediately invoked function, as in the example. Prefer names such as `plotTop` for chart coordinates. A top-level `const top` in a classic browser script collides with `window.top` and prevents the whole script from running.
 
 Keep the interaction inside the block. The preview has its own document and blocks fetches and external resources by default. Keep URLs, dependencies, forms, and API calls out of generated material. Treat strings from user input or external data as text. Use DOM text APIs to display them and avoid interpolating them into JavaScript source or inserting them as markup. Include a short Markdown conclusion so the key result stays understandable wherever the conversation is read.
