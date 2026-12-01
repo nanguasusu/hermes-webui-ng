@@ -637,7 +637,7 @@ The static handler is sandboxed:
 - malformed, missing, or oversized manifests are ignored without enabling unsafe URLs
 - failures return a generic 404 without exposing local filesystem paths
 
-The bundled [Generative UI extension](../extensions/generative-ui/README.md) has a dedicated sandbox document route with its own CSP. It hashes the installed runtime scripts and restricts framing to the WebUI origin.
+The bundled [Generative UI extension](../extensions/generative-ui/README.md) has a dedicated native preview document route with its own CSP. It restricts framing to the WebUI origin and limits preview resources to the published files and explicitly configured HTTPS origins.
 
 ## Security notes
 

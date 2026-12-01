@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from browser_conversation_lifecycle import (
     _expand_settled_worklog,
@@ -74,6 +74,20 @@ def fixture_server(directory: Path) -> None:
     import server
 
     class FixtureHandler(server.Handler):
+        def do_POST(self):  # noqa: N802
+            if urlsplit(self.path).path == "/api/gui-fixture/publish":
+                from api.generative_ui import publish
+                from api.helpers import j, read_body
+                from api.models import get_session
+
+                sid = read_body(self)["session_id"]
+                artifact_id, _ = publish(sid, "workspace:map.html", ["coast.topojson", "map.js"])
+                session = get_session(sid)
+                session.messages[-1]["content"] = f"{FENCE}ui-html\nartifact: {artifact_id}\n{FENCE}"
+                session.save()
+                return j(self, {"artifact_id": artifact_id})
+            return super().do_POST()
+
         def do_GET(self):  # noqa: N802
             parsed = urlsplit(self.path)
             if parsed.path == "/api/gui-fixture/probe":
@@ -174,19 +188,19 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
     expect(skeleton).to_have_count(0 if only_final else 1)
     held_template = []
     if mode == "compact_worklog":
-        page.route("**/extensions/generative-ui/sandbox.html*", lambda route: held_template.append(route))
+        page.route("**/extensions/generative-ui/native.html*", lambda route: held_template.append(route))
     deliver(state, stream, 3, "token", {"text": "\n"})
     if mode == "compact_worklog":
         expect(page.locator(CARD)).to_have_count(1)
         expect(skeleton).to_be_visible()
         expect(page.locator(f"{CARD} iframe")).to_be_hidden()
-        with page.expect_response("**/extensions/generative-ui/sandbox.html*") as sandbox_response:
+        with page.expect_response("**/extensions/generative-ui/native.html*") as sandbox_response:
             held_template[0].continue_()
         headers = sandbox_response.value.headers
-        assert "'wasm-unsafe-eval'" in headers["content-security-policy"]
-        assert "connect-src 'none'" in headers["content-security-policy"]
+        assert "'unsafe-inline'" in headers["content-security-policy"]
+        assert "connect-src blob:;" in headers["content-security-policy"]
         assert "content-security-policy-report-only" not in headers
-        page.unroute("**/extensions/generative-ui/sandbox.html*")
+        page.unroute("**/extensions/generative-ui/native.html*")
     if not only_final:
         first = page.frame_locator(f"{CARD} iframe")
         expect(first.locator("#count")).to_have_text("0")
@@ -214,7 +228,7 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
     page.wait_for_function("() => !S.busy && !document.getElementById('liveAssistantTurn')")
     expect(page.locator(CARD)).to_have_count(2)
     page.wait_for_function("""() => [...document.querySelectorAll('.hermes-ui-html-card iframe')]
-      .some(frame => new URL(frame.src).pathname.endsWith('/generative-ui/sandbox.html')
+      .some(frame => new URL(frame.src).pathname.endsWith('/generative-ui/native.html')
         && parseFloat(frame.style.height) < 60)""")
     expect(skeleton).to_have_count(0)
     if only_final:
@@ -262,12 +276,9 @@ def run_history_and_isolation(page, state: Path, port: int) -> None:
 const probe = document.getElementById('probe');
 </script>
 <script>
-probe.dataset.boundary = [typeof parent, typeof top, typeof location, typeof fetch,
-  typeof window.open, typeof postMessage, typeof WebSocket, typeof Worker].every(v => v === 'undefined');
-const extra = document.createElement('a');
-extra.id = 'dynamic-link';
-extra.setAttribute('href','http://127.0.0.1:{port}/api/gui-fixture/probe');
-probe.append(extra);
+try {{ parent.document.body; }} catch (error) {{ probe.dataset.boundary = error.name; }}
+fetch('http://127.0.0.1:{port}/api/gui-fixture/probe').catch(() => probe.dataset.network = 'blocked');
+probe.dataset.native = typeof Worker === 'function' && typeof document.body.closest === 'function';
 document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'; }};
 </script>
 """
@@ -288,11 +299,9 @@ document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'
     _expand_settled_worklog(page)
     expect(page.locator("#msgInner .tool-card").first).to_be_attached()
     preview = page.frame_locator(f"{CARD} iframe")
-    expect(preview.locator("#probe")).to_have_attribute("data-boundary", "true")
-    for selector, attr in [("#link", "href"), ("#dynamic-link", "href"), ("#image", "src"), ("#grow", "onclick")]:
-        assert preview.locator(selector).get_attribute(attr) is None
-    expect(preview.locator("#no-form")).to_have_count(0)
-    expect(preview.locator("link[rel=prefetch]")).to_have_count(0)
+    expect(preview.locator("#probe")).to_have_attribute("data-boundary", "SecurityError")
+    expect(preview.locator("#probe")).to_have_attribute("data-native", "true")
+    expect(preview.locator("#probe")).to_have_attribute("data-network", "blocked")
     assert preview.locator("body").evaluate("""() => {
       try { return Boolean(parent.document.body) } catch (error) { return error.name === 'SecurityError' }
     }""")
@@ -355,10 +364,75 @@ document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'
     expect(page.frame_locator(f"{CARD} iframe").locator("#probe")).to_be_visible()
 
 
+
+def run_artifact(page, state: Path) -> None:
+    from playwright.sync_api import expect
+
+    workspace = state / "workspace"
+    workspace.joinpath("map.html").write_text("""
+      <button id="points">Pending</button><script src="./map.js"></script>
+    """)
+    workspace.joinpath("map.js").write_text("""
+      const button = document.getElementById('points');
+      fetch('./coast.topojson').then(r => r.json()).then(data => {
+        button.textContent = data.points.length + ' points';
+        button.dataset.clicks = localStorage.getItem('clicks') ?? '0';
+        button.onclick = () => {
+          button.dataset.clicks = Number(button.dataset.clicks) + 1;
+          localStorage.setItem('clicks', button.dataset.clicks);
+        };
+      });
+    """)
+    workspace.joinpath("coast.topojson").write_text(json.dumps({"points": list(range(40000))}))
+    sid = import_session(page, [USER, {"role": "assistant", "content": "Preparing map."}])
+    artifact_id = page.evaluate("""async session_id => (await api('/api/gui-fixture/publish',
+      {method:'POST', body:JSON.stringify({session_id})})).artifact_id""", sid)
+    source = f"{FENCE}ui-html\nartifact: {artifact_id}\n{FENCE}"
+    page.evaluate("""content => {
+        S.messages.at(-1).content = content;
+        renderMessages();
+      }""", source)
+    preview = page.frame_locator(f"{CARD} iframe")
+    button = preview.locator("#points")
+    expect(button).to_have_text("40000 points")
+    assert len(source) < 100
+    expect(button).to_have_attribute("data-clicks", "0")
+    button.click()
+    expect(button).to_have_attribute("data-clicks", "1")
+    workspace.joinpath("coast.topojson").write_text('{"points":[]}')
+    page.evaluate("() => renderMessages()")
+    expect(button).to_have_text("40000 points")
+
+    def width():
+        return preview.locator("html").evaluate(
+            "el => getComputedStyle(el).getPropertyValue('--ui-width').trim()"
+        )
+    mobile = width()
+    page.set_viewport_size({"width": 1200, "height": 900})
+    expect(page.locator(CARD)).to_have_count(1)
+    page.wait_for_function(
+        "before => document.querySelector('.hermes-ui-html-card iframe').clientWidth > before",
+        arg=int(mobile.removesuffix("px")),
+    )
+    assert width() != mobile
+    expect(button).to_have_attribute("data-clicks", "1")
+
+    existing = page.evaluate("() => S.messages.map(m => ({role:m.role, content:m.content}))")
+    same_artifact = page.evaluate("""([sid, id]) => api('/api/generative-ui/artifact?' +
+        new URLSearchParams({session_id:sid,id})).then(x => x.source)""", [sid, artifact_id])
+    assert 'src="./map.js"' in same_artifact
+    other = import_session(page, existing)
+    scoped_url = f"/api/generative-ui/artifact?session_id={other}&id={artifact_id}"
+    assert page.request.get(urljoin(page.url, scoped_url)).status == 404
+    expect(page.locator("#msgInner code.language-ui-html")).to_be_visible(timeout=22000)
+    page.evaluate("sid => loadSession(sid)", sid)
+    expect(page.frame_locator(f"{CARD} iframe").locator("#points")).to_have_attribute("data-clicks", "1")
+
+
 def run_load_failure(page) -> None:
     from playwright.sync_api import expect
 
-    page.route("**/extensions/generative-ui/sandbox.html*", lambda route: route.abort())
+    page.route("**/extensions/generative-ui/native.html*", lambda route: route.abort())
     source = f"{PREFIX}{FENCE}"
     import_session(page, [USER, {"role": "assistant", "content": source}])
     code = page.locator("#msgInner code.language-ui-html")
@@ -380,12 +454,14 @@ def main() -> None:
             "HOME": str(state), "HERMES_HOME": str(state), "HERMES_BASE_HOME": str(state),
             "HERMES_WEBUI_STATE_DIR": str(state / "webui"),
             "HERMES_WEBUI_AGENT_DIR": str(state / "no-agent"),
+            "HERMES_WEBUI_DEFAULT_WORKSPACE": str(state / "workspace"),
             "HERMES_WEBUI_SKIP_ONBOARDING": "1", "HERMES_WEBUI_HOST": "127.0.0.1",
             "HERMES_WEBUI_PORT": str(port),
             "HERMES_WEBUI_PASSWORD": FIXTURE_PASSWORD,
             "HERMES_WEBUI_EXTENSION_DIR": str(ROOT / "extensions"),
             "HERMES_WEBUI_EXTENSION_MANIFEST": "generative-ui/manifest.json",
         })
+        (state / "workspace").mkdir()
         (state / "no-agent").mkdir()
         (state / "no-agent" / "run_agent.py").write_text('"""Isolated test stub."""\n')
         with (state / "server.log").open("w+") as log:
@@ -401,7 +477,7 @@ def main() -> None:
                         args=["--no-sandbox", "--disable-dev-shm-usage"],
                     )
                     page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
-                    shell = base + "/extensions/generative-ui/sandbox.html"
+                    shell = base + "/extensions/generative-ui/native.html"
                     unauthenticated = page.request.get(shell, max_redirects=0)
                     assert unauthenticated.status in (302, 401)
                     login = page.request.post(base + "/api/auth/login", data={"password": FIXTURE_PASSWORD})
@@ -413,6 +489,7 @@ def main() -> None:
                     run_stream(page, state, "hide_all_activity", "gui-final-only")
                     page.evaluate("window._chatActivityDisplayMode = 'compact_worklog'")
                     run_history_and_isolation(page, state, port)
+                    run_artifact(page, state)
                     failure_page = browser.new_page()
                     login = failure_page.request.post(base + "/api/auth/login", data={"password": FIXTURE_PASSWORD})
                     assert login.ok

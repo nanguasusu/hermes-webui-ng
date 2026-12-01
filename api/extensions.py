@@ -5,7 +5,6 @@ configured same-origin script/style injection plus sandboxed static file serving
 It is disabled by default and never executes or fetches third-party URLs.
 """
 
-import base64
 import html
 import http.client
 import json
@@ -2139,33 +2138,33 @@ def _not_found(handler) -> bool:
     return True
 
 
-_GENERATIVE_UI_SANDBOX = "generative-ui/sandbox.html"
-_GENERATIVE_UI_SCRIPT_FILES = ("quickjs.vendor.js", "sandbox-dom.js", "sandbox-runtime.js")
+_GENERATIVE_UI_NATIVE_PREVIEW = "generative-ui/native.html"
 _GENERATIVE_UI_SCRIPT_SLOT = b"<!-- HERMES_TRUSTED_RUNTIME -->"
 
 
-def _generative_ui_document(asset: Path, raw: bytes) -> tuple[bytes, str]:
-    # Only the administrator-installed shell and its sibling runtime scripts
-    # enter this response. The preview source always arrives over a MessagePort.
-    scripts = []
-    hashes = []
-    for name in _GENERATIVE_UI_SCRIPT_FILES:
-        script_file = asset.parent / name
-        if script_file.is_symlink():
-            raise ValueError("Sandbox runtime asset must be a regular file")
-        script = script_file.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-        if b"</script" in script.lower():
-            raise ValueError("Invalid inline sandbox script")
-        hashes.append("'sha256-" + base64.b64encode(hashlib.sha256(script).digest()).decode() + "'")
-        scripts.append(b"<script>" + script + b"</script>")
-    if raw.count(_GENERATIVE_UI_SCRIPT_SLOT) != 1:
-        raise ValueError("Invalid sandbox document")
+def native_preview_origins() -> tuple[str, ...]:
+    values = os.getenv("HERMES_WEBUI_GENERATIVE_UI_ORIGINS", "").split()
+    return tuple(item for item in dict.fromkeys(values)
+                 if re.fullmatch(r"https://[a-zA-Z0-9][a-zA-Z0-9.-]*(?::[0-9]{1,5})?", item))
+
+
+def native_preview_document(asset: Path, external: bool = True) -> tuple[bytes, str]:
+    runtime = asset.with_name("native.js")
+    if runtime.is_symlink():
+        raise ValueError("Invalid visual runtime file")
+    script = runtime.read_bytes()
+    raw = asset.read_bytes()
+    if b"</script" in script.lower() or raw.count(_GENERATIVE_UI_SCRIPT_SLOT) != 1:
+        raise ValueError("Invalid visual runtime document")
+    origins = "".join(f" {item}" for item in native_preview_origins()) if external else ""
     policy = (
-        "default-src 'none'; script-src " + " ".join(hashes) + " 'wasm-unsafe-eval'; "
-        "style-src 'unsafe-inline'; img-src data:; connect-src 'none'; "
-        "frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
+        "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:" + origins
+        + "; style-src 'unsafe-inline' blob:" + origins
+        + "; img-src data: blob:" + origins + "; font-src data: blob:" + origins
+        + "; connect-src blob:" + origins + "; worker-src blob:; media-src data: blob:" + origins
+        + "; frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
     )
-    return raw.replace(_GENERATIVE_UI_SCRIPT_SLOT, b"\n".join(scripts)), policy
+    return raw.replace(_GENERATIVE_UI_SCRIPT_SLOT, b"<script>" + script + b"</script>"), policy
 
 
 def serve_extension_static(handler, parsed) -> bool:
@@ -2195,12 +2194,13 @@ def serve_extension_static(handler, parsed) -> bool:
     ct = _EXTENSION_MIME.get(static_file.suffix.lower().lstrip("."), "text/plain")
     ct_header = "{}; charset=utf-8".format(ct) if ct in _TEXT_MIME_TYPES else ct
     try:
-        raw = static_file.read_bytes()
         sandbox_policy = None
-        if rel == _GENERATIVE_UI_SANDBOX:
+        if rel == _GENERATIVE_UI_NATIVE_PREVIEW:
             if static_file != root / rel:
                 return _not_found(handler)
-            raw, sandbox_policy = _generative_ui_document(static_file, raw)
+            raw, sandbox_policy = native_preview_document(static_file)
+        else:
+            raw = static_file.read_bytes()
     except (OSError, ValueError):
         return _not_found(handler)
 

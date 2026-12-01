@@ -1,14 +1,14 @@
 (() => {
   'use strict';
 
-  const {inspect} = window.HermesUiHtmlProtocol;
+  const {inspect, artifact} = window.HermesUiHtmlProtocol;
   const transcript = document.getElementById('msgInner');
   const scroller = document.getElementById('messages');
   if (!transcript || !scroller) return;
 
   const liveEvent = 'hermes:live-assistant-markdown';
-  const sandboxUrl = new URL('sandbox.html', document.currentScript.src);
-  sandboxUrl.searchParams.set('runtime', 'quickjs-1');
+  const previewUrl = new URL('native.html', document.currentScript.src);
+  previewUrl.searchParams.set('runtime', 'native-1');
   const projectionSelector = '.assistant-turn[data-role="assistant"] .assistant-segment > .msg-body';
   const sourceAttribute = 'data-hermes-ui-html-source';
   const cards = new Map();
@@ -21,6 +21,8 @@
   let sessionId;
   let scanFrame = 0;
   let layoutFrame = 0;
+  let reportTimer = 0;
+  let lastLayout = '';
 
   function element(tag, className) {
     const node = document.createElement(tag);
@@ -28,15 +30,17 @@
     return node;
   }
 
-  function themeFields(card) {
-    const body = getComputedStyle(card.view.body);
+  function themeFields(element) {
+    const body = getComputedStyle(element);
     const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
-    card.frame.style.colorScheme = theme;
     return {
       theme,
       appearance: {
         background: body.getPropertyValue('--bg').trim(),
         foreground: body.color,
+        muted: body.getPropertyValue('--muted').trim(),
+        border: body.getPropertyValue('--border').trim(),
+        accent: body.getPropertyValue('--accent').trim(),
         fontFamily: body.fontFamily,
         fontSize: body.fontSize,
         lineHeight: body.lineHeight,
@@ -45,7 +49,41 @@
   }
 
   function sendTheme(card) {
-    card.port.postMessage({type: 'theme', ...themeFields(card)});
+    const fields = themeFields(card.view.body);
+    card.frame.style.colorScheme = fields.theme;
+    card.port.postMessage({type: 'theme', ...fields});
+  }
+
+  function reportLayout() {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => {
+      const recent = [...frames].at(-1);
+      const body = recent?.view.body ?? transcript.querySelector('.assistant-turn .msg-body');
+      if (!sessionId || !body) return;
+      const width = Math.round((recent?.slot ?? body).getBoundingClientRect().width);
+      if (width < 200 || width > 2400) return;
+      const json = JSON.stringify({session_id:sessionId, width, ...themeFields(body)});
+      if (json === lastLayout) return;
+      lastLayout = json;
+      api('/api/generative-ui/layout', {method:'POST', body:json, retries:0, timeoutToast:false})
+        .catch(() => { if (lastLayout === json) lastLayout = ''; });
+    }, 160);
+  }
+
+  function stored(card) {
+    if (!card.storageKey) return {};
+    try { return JSON.parse(localStorage.getItem(card.storageKey)) ?? {}; }
+    catch { return {}; }
+  }
+
+  function persist(card, data) {
+    if (!card.storageKey || !data || typeof data !== 'object' || Array.isArray(data)) return;
+    const items = Object.entries(data);
+    if (items.length > 64 || items.some(([key, value]) => key.length > 150 || typeof value !== 'string')) return;
+    const json = JSON.stringify(data);
+    if (json.length > 16384) return;
+    try { localStorage.setItem(card.storageKey, json); }
+    catch { /* The browser may disable its own persistent storage. */ }
   }
 
   function failed(card, error) {
@@ -69,38 +107,53 @@
     frame.addEventListener('load', () => {
       frame.contentWindow.postMessage({type: 'connect-preview'}, '*', [channel.port2]);
     }, {once: true});
-    frame.src = sandboxUrl.href;
+    frame.src = previewUrl.href;
     node.append(frame);
 
-    const card = {id, node, frame, source, view, slot, port: channel.port1};
+    const ref = artifact(source);
+    const storageKey = ref ? 'hermes-ui-artifact:' + sessionId + ':' + ref : null;
+    const card = {id, node, frame, source, view, slot, ref, session:sessionId, storageKey,
+      abort:new AbortController(), port:channel.port1};
     card.port.onmessage = event => handleFrameMessage(card, event.data);
     layer.append(node);
     layoutObserver.observe(node);
     frames.add(card);
 
-    card.timer = setTimeout(() => failed(card, 'Preview did not load.'), 8000);
+    card.timer = setTimeout(() => failed(card, 'Preview did not load.'), ref ? 20000 : 8000);
     return card;
   }
 
   function freeCard(card) {
     if (card.source === null) return;
     clearTimeout(card.timer);
+    card.abort.abort();
     card.port.close();
     frames.delete(card);
     layoutObserver.unobserve(card.node);
     card.node.remove();
   }
 
-  function handleFrameMessage(card, data) {
+  async function handleFrameMessage(card, data) {
     if (!data || !frames.has(card)) return;
     const {type, height} = data;
     if (type === 'connected') {
-      card.port.postMessage({type: 'render', source: card.source, ...themeFields(card)});
+      try {
+        const query = card.ref && new URLSearchParams({session_id:card.session, id:card.ref});
+        const payload = query ? await api('/api/generative-ui/artifact?' + query,
+          {signal:card.abort.signal, retries:0, timeoutMs:18000, timeoutToast:false}) : {source:card.source};
+        if (frames.has(card)) {
+          card.port.postMessage({type:'render', ...payload, ...themeFields(card.view.body), storage:stored(card)});
+        }
+      } catch (error) {
+        if (frames.has(card)) failed(card, error.message);
+      }
     } else if (type === 'unavailable') {
       failed(card, 'Preview rejected the content.');
     } else if (type === 'ready') {
       clearTimeout(card.timer);
       sendTheme(card);
+    } else if (type === 'storage') {
+      persist(card, data.values);
     } else if (type === 'resize' && Number.isFinite(height) && height >= 0) {
       const px = `${Math.min(720, Math.ceil(height))}px`;
       if (card.frame.style.height !== px) card.frame.style.height = px;
@@ -298,6 +351,7 @@
         card.node.classList.add('is-ready');
       }
     }
+    reportLayout();
   }
 
   function scheduleLayout() {
@@ -314,6 +368,7 @@
   });
   new MutationObserver(() => {
     for (const card of frames.values()) sendTheme(card);
+    reportLayout();
   }).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['class', 'data-skin', 'data-font-size', 'style'],

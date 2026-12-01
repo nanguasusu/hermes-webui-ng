@@ -1,0 +1,3 @@
+name: generative-ui-preview
+version: 1.0.0
+description: Publish workspace visuals and inspect them with the Hermes WebUI renderer.

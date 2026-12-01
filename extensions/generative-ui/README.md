@@ -1,8 +1,8 @@
 # Generative UI for Hermes WebUI
 
-Generative UI displays interactive HTML, CSS, SVG, Canvas 2D and JavaScript directly in assistant messages. It uses the WebUI's administrator-installed extension mechanism and ships its own script runtime. The source is stored in the conversation as ordinary Markdown.
+Generative UI displays interactive HTML, CSS, SVG, Canvas 2D and JavaScript directly in assistant messages. It uses the WebUI's administrator-installed extension mechanism and the browser's native runtime. A conversation stores either inline source or a short artifact reference.
 
-Use the WebUI revision that ships this directory. It contains the live Markdown notification and the dedicated sandbox response required by the extension.
+Use the WebUI revision that ships this directory. It contains the live Markdown notification, the native preview response, and the optional artifact API.
 
 ## Protocol
 
@@ -56,18 +56,43 @@ Merge [`webui-prompt.yaml`](webui-prompt.yaml) into the active Hermes profile's 
 
 To make the detailed creative guidance available, copy `skills/generative-ui/SKILL.md` to `$HERMES_HOME/skills/generative-ui/SKILL.md` (by default `~/.hermes/skills/generative-ui/SKILL.md`). Check discovery with `hermes skills list` or `/skills list`. The platform prompt supplies the basic output protocol.
 
-## Rendering and isolation
+## Workspace files and attachments
 
-- The extension observes visible assistant Markdown and uses the raw source for fence detection. The WebUI sends a page-local `hermes:live-assistant-markdown` event when the extension is enabled. Its detail carries the rendered body, session, stream, segment, visible Markdown and the source received so far. The event has no storage or SSE wire changes.
-- A layout slot sits near each fenced block. The iframe stays in a separate layer of the same scroll container, outside WebUI transcript rewrites. A normal rerender or live-to-final handoff preserves the open iframe and its interaction state. Switching sessions or virtualizing a row out of view releases its preview; opening it again renders from the saved Markdown.
-- Previews follow the chat's text color, font and theme. The frame is transparent and fits its reported content height up to 720 CSS pixels. Browser diagnostics show script errors. If the preview document fails to load, its code block becomes visible in the message again.
-- The dedicated HTTP document runs with `sandbox="allow-scripts"` and an opaque origin. Its CSP authorizes the bundled runtime scripts by hash, permits their WebAssembly initialization, and blocks outbound requests and embedded documents. Host and frame exchange preview source and bounded height reports over a private `MessageChannel`.
-- The runtime filters generated HTML, SVG and styles. Generated JavaScript runs in its own QuickJS context with a limited DOM, events, timers, animation frames and Canvas 2D. Keep assets and data inline, use `addEventListener` inside `<script>`, and keep navigation, forms, service calls and browser storage out of the fragment. Older previews that use unavailable interfaces may retain their layout with reduced interactivity.
-- The extension files are trusted software. Install them from a directory controlled by the WebUI administrator. `quickjs.vendor.js` includes `quickjs-emscripten-core@0.32.0` and `@jitl/quickjs-singlefile-cjs-release-sync@0.32.0`. See [`quickjs.LICENSE`](quickjs.LICENSE). To rebuild, export `load = () => newQuickJSWASMModuleFromVariant(variant)` from an entry file importing those packages. Bundle it with esbuild `0.28.2` and flags `--bundle --minify --format=iife --platform=browser --global-name=HermesPreviewVM --external:fs --legal-comments=none --supported:template-literal=false`.
+Use inline `ui-html` for small visuals. For a larger visual, write the entry HTML and its named resources in the active workspace, then call `preview_ui`:
+
+```json
+{"source":"workspace:visuals/vps-map.html","assets":["coast.topojson","map.js"],"screenshot":true}
+```
+
+Files are relative to the entry HTML. For an uploaded HTML file use the returned upload filename, for example `attachment:vps-map.html`. The tool returns the fence to emit unchanged:
+
+````markdown
+```ui-html
+artifact: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+```
+````
+
+The example identifier is a placeholder. Each published snapshot contains the entry and the exact declared files. Loading the chat again uses that snapshot even after the input files change. Entry HTML is UTF-8 and limited to 1 MiB. A bundle can contain up to 32 assets and 8 MiB total. The browser receives the content directly from WebUI. For instance, use `fetch('./coast.topojson')`, `<script src="./map.js">`, or a relative stylesheet/image. Paths in stylesheet `url(...)` are relative to that stylesheet. Bundle JavaScript into a single file when it uses relative ES module imports. Artifact IDs belong to one chat.
+
+### Enable publication and screenshot diagnostics
+
+1. Copy the contents of `agent-plugin/` into `$HERMES_HOME/plugins/generative-ui-preview/`. Add `generative-ui-preview` to the existing `plugins.enabled` list in the WebUI profile. The tool is contributed to the `file` toolset.
+2. Set `HERMES_WEBUI_GENERATIVE_UI_PLUGIN=1` for the WebUI process. That setting and the WebUI session context gate the tool.
+3. To enable screenshots, install Playwright in a dedicated Python environment and make a Chromium binary available. Set `HERMES_WEBUI_GENERATIVE_UI_DIAGNOSTIC_PYTHON` to that environment's Python and `HERMES_WEBUI_GENERATIVE_UI_CHROMIUM` to Chromium. When WebUI runs as root, the diagnostic runs as `nobody`. Place the diagnostic runner and Python environment on a path accessible to that user, and set `HERMES_WEBUI_GENERATIVE_UI_DIAGNOSTIC_RUNNER` to the copied `diagnostic_runner.py`. Restart WebUI after changing its environment. A renderer-only installation can skip the plugin and use inline blocks.
+4. Optionally add exact HTTPS origins separated by spaces in `HERMES_WEBUI_GENERATIVE_UI_ORIGINS`. The same origins are used in live previews and diagnostics. Browser CORS still applies to cross-origin fetches. Keep the environment entry with the rest of the WebUI extension settings.
+
+The optional screenshot uses the same component renderer and the latest reported chat width and styling. In a session with no browser measurement, it reports its fallback size. Pass `width` to check a specific breakpoint. A screenshot is generated on the WebUI host, where installed fonts may differ from the user's browser. The tool returns bounded console messages and a screenshot path, and attaches the image when the active model supports native vision. Supply `question` to request analysis through the configured vision model on a text-only main model.
+
+## Rendering and browser capabilities
+
+- The extension tracks closed fences in live and historical assistant Markdown. Each slot follows the chat column during resize and retains its own browser frame across stream settlement and transcript rebuilds.
+- HTML executes with the browser's regular DOM, CSS, SVG, Canvas, scripts, timers and animation APIs. The preview has a separate browser origin boundary and cannot read the host WebUI's DOM, cookies, or storage. Published artifacts expose their own 16 KiB, per-chat, per-artifact `localStorage` through the usual methods. Inline previews have transient storage. Native previews run scripts from the generated file, so install the extension only where the operator trusts the agents and data that create visuals.
+- Use percentage widths and `@media` within the preview. `--ui-width` is the frame's current width in pixels. Theme variables include `--ui-background`, `--ui-foreground`, `--ui-muted`, `--ui-border`, and `--ui-accent`. The frame uses the chat font, text color and color scheme.
+- Servers resolve and authorize named resources before supplying them to the preview. The runtime has a separate CSP for these resources and approved external origins.
 
 ## Verification
 
-Run the protocol and manifest tests with `./scripts/test.sh tests/test_generative_ui.py -q`. With Playwright and its Chromium shell installed, run `.venv/bin/python tests/browser_generative_ui.py`. The browser test boots the real WebUI with disposable state and serves deterministic SSE replies and historical sessions.
+Run the protocol and manifest tests with `./scripts/test.sh tests/test_generative_ui.py tests/test_generative_ui_artifacts.py -q`. With Playwright and its Chromium shell installed, run `.venv/bin/python tests/browser_generative_ui.py`. The browser test boots the real WebUI with disposable state and serves deterministic SSE replies and historical sessions. Set `GENERATIVE_UI_CHROMIUM` to a Chromium binary when running the optional diagnostic browser test.
 
 Try this in an enabled chat.
 

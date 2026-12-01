@@ -46,10 +46,10 @@ Here is the weekly breakdown. Select a bar for its value.
 ```
 ````
 
-Include the relevant data directly and label the units. Use inline CSS, standard JavaScript, and inline SVG. Use responsive widths, a viewBox for SVG, semantic controls and visible focus. Use `--ui-background` and `--ui-foreground` for colors that follow the WebUI theme.
+Include small data inline and label the units. For larger visuals, publish a workspace HTML file and its named resources with `preview_ui` and use the returned fence. Use responsive widths, a viewBox for SVG, semantic controls and visible focus. Use `--ui-width` for the actual preview width and `--ui-background` and `--ui-foreground` for colors that follow the WebUI theme.
 
 Let the widget sit directly in the chat. Default to a transparent outer background and align the content with the surrounding message. Use fills, borders, and padding for elements that need them, such as a selected bar or an individual summary card.
 
-Wrap inline script declarations in an immediately invoked function, as in the example. Attach events with `addEventListener`. The preview provides local document queries, text and style updates, timers, animation frames, and Canvas 2D.
+Use the browser's regular DOM, Canvas and animation APIs. Files registered with a preview can be read via relative paths such as `fetch('./coast.topojson')`. A published artifact has its own small storage namespace when it is opened in chat.
 
-Keep the interaction inside the block. The preview has its own document and blocks fetches and external resources by default. Keep URLs, dependencies, forms, and API calls out of generated material. Treat strings from user input or external data as text. Use DOM text APIs to display them and avoid interpolating them into JavaScript source or inserting them as markup. Include a short Markdown conclusion so the key result stays understandable wherever the conversation is read.
+Keep the interaction inside the preview and package the necessary assets. External HTTPS resources depend on the administrator's allowed origins. Treat strings from user input or external data as text. Use DOM text APIs to display them. Include a short Markdown conclusion so the key result stays understandable wherever the conversation is read.

@@ -1,6 +1,4 @@
 """Generative UI protocol and manifest contract for the shipped extension."""
-import base64
-from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import shutil
@@ -30,8 +28,10 @@ def test_extension_manifest_loads_all_assets(monkeypatch, tmp_path):
     assert config["stylesheet_urls"] == ["/extensions/generative-ui/renderer.css"]
 
 
-def test_sandbox_pins_trusted_scripts_and_leaves_other_assets_under_standard_policy(monkeypatch):
+def test_native_preview_uses_a_scoped_browser_policy(monkeypatch):
     monkeypatch.setenv("HERMES_WEBUI_EXTENSION_DIR", str(EXTENSIONS))
+
+    monkeypatch.setenv("HERMES_WEBUI_GENERATIVE_UI_ORIGINS", "https://assets.example.com http://localhost:9000 https://path.example.com/a")
 
     class Response:
         def __init__(self):
@@ -48,28 +48,26 @@ def test_sandbox_pins_trusted_scripts_and_leaves_other_assets_under_standard_pol
             pass
 
     response = Response()
-    serve_extension_static(response, urlsplit("/extensions/generative-ui/sandbox.html?runtime=quickjs-1"))
+    serve_extension_static(response, urlsplit("/extensions/generative-ui/native.html?runtime=native-1"))
     assert response.status == 200
     body = response.wfile.getvalue()
     assert len(body) == int(response.headers["Content-Length"])
     policy = response.headers["Content-Security-Policy"]
-    assert "'wasm-unsafe-eval'" in policy
+    assert "'unsafe-inline'" in policy
     assert "sandbox allow-scripts" in policy
-    assert "connect-src 'none'" in policy
+    assert "connect-src blob: https://assets.example.com" in policy
+    assert "localhost" not in policy and "path.example.com" not in policy
     assert "frame-ancestors 'self'" in policy
     assert "X-Frame-Options" not in response.headers
     assert b"<!-- HERMES_TRUSTED_RUNTIME -->" not in body
-    for name in ("quickjs.vendor.js", "sandbox-dom.js", "sandbox-runtime.js"):
-        script = (EXTENSIONS / "generative-ui" / name).read_bytes()
-        digest = base64.b64encode(sha256(script).digest()).decode()
-        assert f"'sha256-{digest}'" in policy
-        assert b"<script>" + script + b"</script>" in body
+    script = (EXTENSIONS / "generative-ui" / "native.js").read_bytes()
+    assert b"<script>" + script + b"</script>" in body
 
     response = Response()
     serve_extension_static(response, urlsplit("/extensions/generative-ui/renderer.js"))
     assert response.status == 200
     assert response.headers["X-Frame-Options"] == "DENY"
-    assert "'wasm-unsafe-eval'" not in response.headers.get("Content-Security-Policy", "")
+    assert "https://assets.example.com" not in response.headers.get("Content-Security-Policy", "")
 
 
 def test_fences_from_raw_markdown():
@@ -83,7 +81,11 @@ def test_fences_from_raw_markdown():
               const assert = require('node:assert/strict');
               global.window = {};
               require(process.argv[1]);
-              const {blocks, inspect} = window.HermesUiHtmlProtocol;
+              const {blocks, inspect, artifact} = window.HermesUiHtmlProtocol;
+              const id = 'a'.repeat(64);
+              assert.equal(artifact('artifact: ' + id + '\n'), id);
+              assert.equal(artifact('artifact: ' + id + '\n<b>text</b>'), null);
+              assert.equal(artifact('artifact: /tmp/file.html'), null);
               const fence = String.fromCharCode(96).repeat(3);
               const opener = fence + 'ui-html';
               const source = '<p>&lt;label&gt;</p>\r\n<script>console.log("$&")</script>\r\n';

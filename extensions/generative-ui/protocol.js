@@ -37,5 +37,9 @@
     return inspect(markdown, settled).closed;
   }
 
-  window.HermesUiHtmlProtocol = Object.freeze({inspect, blocks});
+  function artifact(source) {
+    return /^artifact:\s*([a-f0-9]{64})$/.exec(source.trim())?.[1] ?? null;
+  }
+
+  window.HermesUiHtmlProtocol = Object.freeze({inspect, blocks, artifact});
 })();

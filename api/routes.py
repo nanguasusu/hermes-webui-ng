@@ -19456,6 +19456,16 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path == "/api/file/raw":
         return _handle_file_raw(handler, parsed)
 
+    if parsed.path == "/api/generative-ui/artifact":
+        from api.generative_ui import load
+
+        query = parse_qs(parsed.query)
+        try:
+            artifact = load(query.get("session_id", [""])[0], query.get("id", [""])[0])
+        except (KeyError, FileNotFoundError):
+            return bad(handler, "Preview artifact not found", 404)
+        return j(handler, artifact, pretty=False)
+
     if parsed.path == "/api/escape/file/raw":
         return _handle_escape_file_raw(handler, parsed)
 
@@ -20217,6 +20227,20 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/escape/authorize":
         return _handle_escape_authorize(handler, parsed, body)
+
+    if parsed.path == "/api/generative-ui/layout":
+        from api.generative_ui import save_layout
+
+        sid = body.get("session_id")
+        if not is_safe_session_id(sid):
+            return bad(handler, "Session not found", 404)
+        try:
+            save_layout(sid, body)
+        except KeyError:
+            return bad(handler, "Session not found", 404)
+        except ValueError as exc:
+            return bad(handler, str(exc))
+        return j(handler, {"ok": True})
 
     if parsed.path == "/api/updates/check":
         settings = load_settings()
