@@ -1,0 +1,10 @@
+{
+  "extensions": [
+    {
+      "id": "generative-ui",
+      "name": "Generative UI",
+      "scripts": ["protocol.js", "renderer.js"],
+      "stylesheets": ["renderer.css"]
+    }
+  ]
+}

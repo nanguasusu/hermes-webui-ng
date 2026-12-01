@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Real WebUI and Chromium test with deterministic, local SSE and history fixtures."""
+from __future__ import annotations
+
+import itertools
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import parse_qs, urlsplit
+
+from browser_conversation_lifecycle import (
+    _expand_settled_worklog,
+    _free_port,
+    _terminate_process,
+    _wait_for_health,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+CARD = ".hermes-ui-html-card"
+USER = {"role": "user", "content": "Show the browser fixture."}
+FENCE = "```"
+INTERACTIVE = """<button id="increment" type="button">Increment</button>
+<output id="count">0</output><p id="entities">&lt;value&gt;</p>
+<svg viewBox="0 0 50 20" width="50"><rect width="50" height="20"/></svg>
+<script>
+document.getElementById('increment').addEventListener('click', () => {
+  const count = document.getElementById('count');
+  count.textContent = Number(count.textContent) + 1;
+});
+</script>
+"""
+PREFIX = f"**Summary**\n\n{FENCE}ui-html\n{INTERACTIVE}"
+ORDINARY = f"""
+After the widget.
+
+<script>window.ordinaryRawRan = true;</script>
+
+{FENCE}javascript
+const highlight = true;
+{FENCE}
+
+{FENCE}mermaid
+flowchart TD
+  A --> B
+{FENCE}
+
+{FENCE}html
+<script>window.ordinaryCodeRan = true;</script>
+{FENCE}
+"""
+
+
+def fixture_server(directory: Path) -> None:
+    sys.path.insert(0, str(ROOT))
+    import server
+
+    class FixtureHandler(server.Handler):
+        def do_GET(self):  # noqa: N802
+            parsed = urlsplit(self.path)
+            if parsed.path == "/api/gui-fixture/probe":
+                (directory / "unexpected-request").touch()
+                self.send_response(204)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            stream = parse_qs(parsed.query).get("stream_id", [""])[0]
+            fixture_streams = {"gui-compact", "gui-transparent", "gui-final-only"}
+            if parsed.path != "/api/chat/stream" or stream not in fixture_streams:
+                return super().do_GET()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            try:
+                for index in itertools.count():
+                    event_file = directory / f"{stream}-{index}.json"
+                    deadline = time.monotonic() + 30
+                    while not event_file.exists() and time.monotonic() < deadline:
+                        time.sleep(0.02)
+                    if not event_file.exists():
+                        return
+                    event, data = json.loads(event_file.read_text())
+                    self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+                    self.wfile.flush()
+                    if event == "done":
+                        return
+            except (BrokenPipeError, ConnectionResetError):
+                return
+
+    server.Handler = FixtureHandler
+    server.main()
+
+
+def import_session(page, messages: list[dict]) -> str:
+    return page.evaluate(
+        """async messages => {
+          const response = await fetch('/api/session/import', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title: 'Generative UI fixture', messages}),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(JSON.stringify(result));
+          await loadSession(result.session.session_id);
+          return result.session.session_id;
+        }""",
+        messages,
+    )
+
+
+def deliver(state: Path, stream: str, index: int, name: str, data: dict) -> None:
+    target = state / f"{stream}-{index}.json"
+    temporary = target.with_suffix(".tmp")
+    temporary.write_text(json.dumps((name, data)))
+    temporary.replace(target)
+
+
+def run_stream(page, state: Path, mode: str, stream: str) -> None:
+    from playwright.sync_api import expect
+
+    sid = import_session(page, [USER])
+    page.evaluate(
+        """([sid, stream, mode]) => {
+          window._chatActivityDisplayMode = mode;
+          window._transparentStream = mode === 'transparent_stream';
+          S.busy = true;
+          S.activeStreamId = stream;
+          attachLiveStream(sid, stream);
+        }""",
+        [sid, stream, mode],
+    )
+    deliver(state, stream, 0, "token", {"text": PREFIX})
+    only_final = mode == "hide_all_activity"
+    if not only_final:
+        expect(page.locator("#liveAssistantTurn")).to_contain_text("id=\"count\"")
+    expect(page.locator(CARD)).to_have_count(0)
+    deliver(state, stream, 1, "token", {"text": FENCE})
+    if not only_final:
+        expect(page.locator("#liveAssistantTurn")).to_be_visible()
+    page.wait_for_timeout(200)
+    expect(page.locator(CARD)).to_have_count(0)
+    deliver(state, stream, 2, "token", {"text": "\n"})
+    if not only_final:
+        first = page.frame_locator(f"{CARD} iframe")
+        expect(first.locator("#count")).to_have_text("0")
+        expect(first.locator("#entities")).to_have_text("<value>")
+        first.locator("#increment").click()
+        expect(first.locator("#count")).to_have_text("1")
+        frame_id = page.locator(f"{CARD} iframe").get_attribute("id")
+        page.evaluate("id => { window.originalGuiFrame = document.getElementById(id); }", frame_id)
+
+    second_block = f"\n{FENCE}ui-html\n<div id=\"second\">Second</div>\n{FENCE}"
+    deliver(state, stream, 3, "token", {"text": ORDINARY + second_block})
+    if not only_final:
+        expect(page.locator("#liveAssistantTurn")).to_contain_text("Second")
+    expect(page.locator(CARD)).to_have_count(0 if only_final else 1)
+    final = PREFIX + FENCE + "\n" + ORDINARY + second_block
+    payload = page.evaluate(
+        """content => ({...S.session, messages: [S.messages.find(m => m.role==='user'),
+          {role: 'assistant', content}], message_count: 2, active_stream_id: null,
+          pending_user_message: null})""",
+        final,
+    )
+    deliver(state, stream, 4, "done", {"session": payload, "stream_id": stream})
+    page.wait_for_function("() => !S.busy && !document.getElementById('liveAssistantTurn')")
+    expect(page.locator(CARD)).to_have_count(2)
+    if only_final:
+        frame_id = page.locator(f"{CARD} iframe").first.get_attribute("id")
+        page.evaluate("id => { window.originalGuiFrame = document.getElementById(id); }", frame_id)
+        page.locator(".hermes-ui-html-slot").first.scroll_into_view_if_needed()
+        page.frame_locator(f"#{frame_id}").locator("#increment").click()
+    assert page.evaluate("id => document.getElementById(id) === window.originalGuiFrame", frame_id)
+    expect(page.frame_locator(f"#{frame_id}").locator("#count")).to_have_text("1")
+    expect(page.locator("#msgInner strong").get_by_text("Summary")).to_be_visible()
+    expect(page.locator("#msgInner code.language-javascript")).to_have_attribute("data-highlighted", "1")
+    expect(page.locator("#msgInner .mermaid-rendered svg").first).to_be_visible(timeout=20000)
+    expect(page.locator("#msgInner pre code.language-html")).to_contain_text("ordinaryCodeRan")
+    assert page.evaluate("window.ordinaryCodeRan === undefined && window.ordinaryRawRan === undefined")
+
+    page.evaluate("() => { clearVisibleMessageRowCache(); renderMessages({preserveScroll:true}); }")
+    expect(page.locator(CARD)).to_have_count(2)
+    assert page.evaluate("id => document.getElementById(id) === window.originalGuiFrame", frame_id)
+    expect(page.frame_locator(f"#{frame_id}").locator("#count")).to_have_text("1")
+
+
+def run_history_and_isolation(page, state: Path, port: int) -> None:
+    from playwright.sync_api import expect
+
+    isolation = f"""
+<div id="probe">Pending</div>
+<button id="grow">Grow</button>
+<form id="no-form" action="http://127.0.0.1:{port}/api/gui-fixture/probe"></form>
+<script>
+const probe = document.getElementById('probe');
+try {{ parent.document.body; }} catch (error) {{ probe.dataset.parent = error.name; }}
+probe.dataset.popup = String(window.open('about:blank'));
+try {{ top.location = '/api/gui-fixture/probe'; }} catch (error) {{ probe.dataset.top = error.name; }}
+document.getElementById('no-form').requestSubmit();
+fetch('http://127.0.0.1:{port}/api/gui-fixture/probe').catch(() => probe.dataset.fetch = 'blocked');
+const image = new Image();
+image.onerror = () => probe.dataset.image = 'blocked';
+image.src = 'http://localhost:{port}/api/gui-fixture/probe';
+document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'; }};
+throw Error('fixture error');
+</script>
+"""
+    quoted = f"> {FENCE}ui-html\n> <b id=\"quoted\">Quoted example</b>\n> {FENCE}"
+    history = f"Historical preview\n\n{quoted}\n\n{FENCE}ui-html\n{isolation}{FENCE}"
+    sid = import_session(page, [
+        {"role": "user", "content": f"{FENCE}ui-html\n<p>User code</p>\n{FENCE}"},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "test-tool", "type": "function",
+             "function": {"name": "read_file", "arguments": '{"path":"README.md"}'}},
+        ]},
+        {"role": "tool", "tool_call_id": "test-tool", "content": "Tool output fixture"},
+        {"role": "assistant", "content": history},
+    ])
+    expect(page.locator(CARD)).to_have_count(1)
+    expect(page.locator("#msgInner blockquote code.language-ui-html")).to_contain_text("Quoted example")
+    _expand_settled_worklog(page)
+    expect(page.locator("#msgInner .tool-card").first).to_be_attached()
+    preview = page.frame_locator(f"{CARD} iframe")
+    expect(preview.locator("#probe")).to_have_attribute("data-parent", "SecurityError")
+    expect(preview.locator("#probe")).to_have_attribute("data-popup", "null")
+    expect(preview.locator("#probe")).to_have_attribute("data-top", "SecurityError")
+    expect(preview.locator("#probe")).to_have_attribute("data-fetch", "blocked")
+    expect(preview.locator("#probe")).to_have_attribute("data-image", "blocked")
+    expect(page.locator(CARD)).to_contain_text("script error")
+    assert not (state / "unexpected-request").exists()
+    assert len(page.context.pages) == 1
+
+    page.set_viewport_size({"width": 390, "height": 844})
+    frame = page.locator(f"{CARD} iframe")
+    expect(frame).to_have_attribute("sandbox", "allow-scripts")
+    initial_height = frame.evaluate("el => el.style.height")
+    page.evaluate(r"""() => {
+      const id = document.querySelector('.hermes-ui-html-card').id;
+      window.postMessage({id, type:'resize', height:620}, '*');
+      const forged = document.createElement('iframe');
+      forged.setAttribute('sandbox', 'allow-scripts');
+      forged.srcdoc = `<script>parent.postMessage({id:'${id}', type:'resize', height:640}, '*')<\/script>`;
+      document.body.append(forged);
+      forged.addEventListener('load', () => forged.remove());
+    }""")
+    page.wait_for_timeout(200)
+    assert frame.evaluate("el => el.style.height") == initial_height
+    box = page.locator(CARD).bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390
+    preview.locator("#grow").click()
+    expect(frame).to_have_css("height", "720px")
+    page.locator(CARD).get_by_role("button", name="Collapse").click()
+    expect(frame).to_be_hidden()
+    page.locator(CARD).get_by_role("button", name="Expand").click()
+    expect(frame).to_be_visible()
+    page.locator(CARD).get_by_role("button", name="Full screen").click()
+    expect(page.locator(CARD)).to_have_class("hermes-ui-html-card is-fullscreen")
+    page.keyboard.press("Escape")
+    expect(page.locator(CARD)).to_have_class("hermes-ui-html-card")
+    page.evaluate("document.documentElement.classList.add('dark')")
+    expect(preview.locator("html")).to_have_attribute("data-theme", "dark")
+    page.evaluate("document.documentElement.classList.remove('dark')")
+    expect(preview.locator("html")).to_have_attribute("data-theme", "light")
+
+    other = import_session(page, [USER, {"role": "assistant", "content": "Plain text."}])
+    assert other != sid
+    expect(page.locator(CARD)).to_have_count(0)
+    page.evaluate("sid => loadSession(sid)", sid)
+    expect(page.frame_locator(f"{CARD} iframe").locator("#probe")).to_be_visible()
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function("() => S.session && document.documentElement.dataset.hermesUiHtml")
+    expect(page.frame_locator(f"{CARD} iframe").locator("#probe")).to_be_visible()
+
+
+def run_load_failure(page) -> None:
+    from playwright.sync_api import expect
+
+    page.route("**/extensions/generative-ui/sandbox.html", lambda route: route.abort())
+    source = f"{PREFIX}{FENCE}"
+    import_session(page, [USER, {"role": "assistant", "content": source}])
+    expect(page.locator(CARD)).to_contain_text("Preview could not be loaded.")
+    expect(page.locator(f"{CARD} pre")).to_contain_text("id=\"count\"")
+    expect(page.locator(f"{CARD} iframe")).to_be_hidden()
+
+
+def main() -> None:
+    from playwright.sync_api import sync_playwright
+
+    with tempfile.TemporaryDirectory(prefix="hermes-generative-ui-") as directory:
+        state = Path(directory)
+        port = _free_port()
+        base = f"http://127.0.0.1:{port}"
+        env = {key: os.environ[key] for key in ("PATH", "LANG") if key in os.environ}
+        env.update({
+            "HOME": str(state), "HERMES_HOME": str(state), "HERMES_BASE_HOME": str(state),
+            "HERMES_WEBUI_STATE_DIR": str(state / "webui"),
+            "HERMES_WEBUI_AGENT_DIR": str(state / "no-agent"),
+            "HERMES_WEBUI_SKIP_ONBOARDING": "1", "HERMES_WEBUI_HOST": "127.0.0.1",
+            "HERMES_WEBUI_PORT": str(port),
+            "HERMES_WEBUI_EXTENSION_DIR": str(ROOT / "extensions"),
+            "HERMES_WEBUI_EXTENSION_MANIFEST": "generative-ui/manifest.json",
+        })
+        (state / "no-agent").mkdir()
+        (state / "no-agent" / "run_agent.py").write_text('"""Isolated test stub."""\n')
+        with (state / "server.log").open("w+") as log:
+            proc = subprocess.Popen(
+                [sys.executable, __file__, "--fixture", directory], cwd=ROOT, env=env,
+                stdout=log, stderr=subprocess.STDOUT,
+            )
+            try:
+                assert _wait_for_health(base, proc=proc), "Isolated WebUI did not boot"
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(
+                        executable_path=os.environ.get("GENERATIVE_UI_CHROMIUM"),
+                        args=["--no-sandbox", "--disable-dev-shm-usage"],
+                    )
+                    page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+                    page.goto(base, wait_until="domcontentloaded")
+                    page.wait_for_function("() => document.documentElement.dataset.hermesUiHtml === '1' && !!window.smd")
+                    run_stream(page, state, "compact_worklog", "gui-compact")
+                    run_stream(page, state, "transparent_stream", "gui-transparent")
+                    run_stream(page, state, "hide_all_activity", "gui-final-only")
+                    page.evaluate("window._chatActivityDisplayMode = 'compact_worklog'")
+                    run_history_and_isolation(page, state, port)
+                    failure_page = browser.new_page()
+                    failure_page.goto(base, wait_until="domcontentloaded")
+                    failure_page.wait_for_function("() => document.documentElement.dataset.hermesUiHtml === '1'")
+                    run_load_failure(failure_page)
+                    browser.close()
+            except Exception:
+                log.seek(0)
+                print(log.read()[-3000:], file=sys.stderr)
+                raise
+            finally:
+                _terminate_process(proc)
+    print("Generative UI browser checks passed")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--fixture":
+        fixture_server(Path(sys.argv[2]))
+    else:
+        main()

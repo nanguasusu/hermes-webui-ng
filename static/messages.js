@@ -6022,6 +6022,15 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       ? parsed.displayText
       : _stripXmlToolCalls(assistantText.slice(segmentStart));
   }
+  // The incremental renderer creates code nodes before their Markdown fences
+  // close. Pass extensions the source of the visible projection, including its
+  // trailing newline, without changing the transcript or parser.
+  function _notifyLiveAssistantMarkdown(text){
+    if(typeof document==='undefined'||!document.documentElement?.dataset.hermesUiHtml) return;
+    document.dispatchEvent(new CustomEvent('hermes:live-assistant-markdown',{
+      detail:{body:assistantBody,sessionId:activeSid,streamId,segment:_anchorSegmentSeq(),text},
+    }));
+  }
   function _drainStreamFadeBeforeDone(onDone){
     const drainStartedAt=performance.now();
     let forcedDone=false;
@@ -6031,6 +6040,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const caughtUp=_renderStreamingFadeMarkdown(target);
       const anchorProcessText=_streamFadeDomText||target;
       if(anchorProcessText) _upsertAnchorProcessProse(anchorProcessText);
+      _notifyLiveAssistantMarkdown(anchorProcessText);
       scrollIfPinned();
       if(caughtUp){
         // parser_end can flush pending markdown text; include that final text in
@@ -6076,6 +6086,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
       const fadeText=_streamFadeDomText||displayText;
       if(!skipAnchorProcessProse) _upsertAnchorProcessProse(fadeText);
       if(typeof _syncLiveWorklogReasonsForAnchor==='function') _syncLiveWorklogReasonsForAnchor(assistantRow, fadeText);
+      _notifyLiveAssistantMarkdown(fadeText);
       return;
     }
     if(_smdParser){
@@ -6099,6 +6110,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     }
     if(!skipAnchorProcessProse) _upsertAnchorProcessProse(displayText,{sealed:force});
     if(typeof _syncLiveWorklogReasonsForAnchor==='function') _syncLiveWorklogReasonsForAnchor(assistantRow, displayText);
+    _notifyLiveAssistantMarkdown(displayText);
   }
   function _resetAssistantSegment(){
     assistantRow=null;
@@ -6465,6 +6477,7 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
         if(typeof _syncLiveWorklogReasonsForAnchor==='function') _syncLiveWorklogReasonsForAnchor(assistantRow, displayText);
       }
       if(anchorProcessText) _upsertAnchorProcessProse(anchorProcessText);
+      _notifyLiveAssistantMarkdown(anchorProcessText);
       scrollIfPinned();
       _throttledSnapshotLiveTurn();
     };
