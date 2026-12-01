@@ -7,11 +7,12 @@
   if (!transcript || !scroller) return;
 
   const liveEvent = 'hermes:live-assistant-markdown';
-  const templateUrl = new URL('sandbox.html', document.currentScript.src);
+  const sandboxUrl = new URL('sandbox.html', document.currentScript.src);
+  sandboxUrl.searchParams.set('runtime', 'quickjs-1');
   const projectionSelector = '.assistant-turn[data-role="assistant"] .assistant-segment > .msg-body';
   const sourceAttribute = 'data-hermes-ui-html-source';
   const cards = new Map();
-  const frames = new Map();
+  const frames = new Set();
   const liveBodies = new WeakMap();
   const liveProse = new Map();
   const parsed = new WeakMap();
@@ -20,7 +21,6 @@
   let sessionId;
   let scanFrame = 0;
   let layoutFrame = 0;
-  let template;
 
   function element(tag, className) {
     const node = document.createElement(tag);
@@ -44,16 +44,8 @@
     };
   }
 
-  function sandboxTemplate() {
-    template ??= fetch(templateUrl, {credentials: 'same-origin'}).then(response => {
-      if (!response.ok) throw new Error('Cannot load the preview template');
-      return response.text();
-    });
-    return template;
-  }
-
   function sendTheme(card) {
-    card.frame.contentWindow?.postMessage({id: card.id, type: 'theme', ...themeFields(card)}, '*');
+    card.port.postMessage({type: 'theme', ...themeFields(card)});
   }
 
   function failed(card, error) {
@@ -73,41 +65,40 @@
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';
     frame.style.height = '280px';
+    const channel = new MessageChannel();
+    frame.addEventListener('load', () => {
+      frame.contentWindow.postMessage({type: 'connect-preview'}, '*', [channel.port2]);
+    }, {once: true});
+    frame.src = sandboxUrl.href;
     node.append(frame);
 
-    const card = {id, node, frame, source, view, slot};
+    const card = {id, node, frame, source, view, slot, port: channel.port1};
+    card.port.onmessage = event => handleFrameMessage(card, event.data);
     layer.append(node);
     layoutObserver.observe(node);
-    frames.set(id, card);
+    frames.add(card);
 
     card.timer = setTimeout(() => failed(card, 'Preview did not load.'), 8000);
-    sandboxTemplate().then(html => {
-      if (!node.isConnected) return;
-      const config = JSON.stringify({id, parentOrigin: location.origin, ...themeFields(card)})
-        .replaceAll('<', '\\u003c');
-      frame.srcdoc = html
-        .replace('/* HERMES_UI_CONFIG */ null', () => config)
-        .replace('<!-- HERMES_UI_CONTENT -->', () => source);
-    }).catch(error => {
-      if (node.isConnected) failed(card, error);
-    });
     return card;
   }
 
   function freeCard(card) {
     if (card.source === null) return;
     clearTimeout(card.timer);
-    frames.delete(card.id);
+    card.port.close();
+    frames.delete(card);
     layoutObserver.unobserve(card.node);
     card.node.remove();
   }
 
-  window.addEventListener('message', event => {
-    if (event.origin !== 'null' || !event.data || typeof event.data !== 'object') return;
-    const {id, type, height} = event.data;
-    const card = frames.get(id);
-    if (!card || event.source !== card.frame.contentWindow) return;
-    if (type === 'ready') {
+  function handleFrameMessage(card, data) {
+    if (!data || !frames.has(card)) return;
+    const {type, height} = data;
+    if (type === 'connected') {
+      card.port.postMessage({type: 'render', source: card.source, ...themeFields(card)});
+    } else if (type === 'unavailable') {
+      failed(card, 'Preview rejected the content.');
+    } else if (type === 'ready') {
       clearTimeout(card.timer);
       sendTheme(card);
     } else if (type === 'resize' && Number.isFinite(height) && height >= 0) {
@@ -118,7 +109,7 @@
         scheduleLayout();
       }
     }
-  });
+  }
 
   function precedingUser(turn) {
     for (let node = turn.previousElementSibling; node; node = node.previousElementSibling) {

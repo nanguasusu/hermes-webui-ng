@@ -25,11 +25,24 @@ CARD = ".hermes-ui-html-card"
 SKELETON = ".hermes-ui-html-slot.is-pending"
 USER = {"role": "user", "content": "Show the browser fixture."}
 FENCE = "```"
-INTERACTIVE = """<button id="increment" type="button">Increment</button>
+FIXTURE_PASSWORD = "local-browser-test-password"
+INTERACTIVE = """<section id="controls"><button id="increment" type="button" data-action="increment"><span>Increment</span></button></section>
 <output id="count">0</output><p id="entities">&lt;value&gt;</p>
 <svg viewBox="0 0 50 20" width="50"><rect width="50" height="20"/></svg>
+<canvas id="canvas-proof" width="40" height="20"></canvas>
 <script>
-document.getElementById('increment').addEventListener('click', () => {
+const ctx = document.getElementById('canvas-proof').getContext('2d');
+ctx.fillStyle = '#ff0000';
+ctx.fillRect(0, 0, 20, 20);
+const gradient = ctx.createLinearGradient(20, 0, 40, 0);
+gradient.addColorStop(0, '#0000ff');
+gradient.addColorStop(1, '#ffffff');
+ctx.fillStyle = gradient;
+ctx.fillRect(20,0,20,20);
+ctx.canvas.dataset.hasTextMetrics = ctx.measureText('Hermes').width > 0;
+document.getElementById('controls').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (button.dataset.action !== 'increment' || button.dataset.digit !== undefined) return;
   const count = document.getElementById('count');
   count.textContent = Number(count.textContent) + 1;
 });
@@ -161,15 +174,19 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
     expect(skeleton).to_have_count(0 if only_final else 1)
     held_template = []
     if mode == "compact_worklog":
-        page.route("**/extensions/generative-ui/sandbox.html", lambda route: held_template.append(route))
+        page.route("**/extensions/generative-ui/sandbox.html*", lambda route: held_template.append(route))
     deliver(state, stream, 3, "token", {"text": "\n"})
     if mode == "compact_worklog":
         expect(page.locator(CARD)).to_have_count(1)
         expect(skeleton).to_be_visible()
         expect(page.locator(f"{CARD} iframe")).to_be_hidden()
-        with page.expect_response("**/extensions/generative-ui/sandbox.html"):
+        with page.expect_response("**/extensions/generative-ui/sandbox.html*") as sandbox_response:
             held_template[0].continue_()
-        page.unroute("**/extensions/generative-ui/sandbox.html")
+        headers = sandbox_response.value.headers
+        assert "'wasm-unsafe-eval'" in headers["content-security-policy"]
+        assert "connect-src 'none'" in headers["content-security-policy"]
+        assert "content-security-policy-report-only" not in headers
+        page.unroute("**/extensions/generative-ui/sandbox.html*")
     if not only_final:
         first = page.frame_locator(f"{CARD} iframe")
         expect(first.locator("#count")).to_have_text("0")
@@ -197,7 +214,8 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
     page.wait_for_function("() => !S.busy && !document.getElementById('liveAssistantTurn')")
     expect(page.locator(CARD)).to_have_count(2)
     page.wait_for_function("""() => [...document.querySelectorAll('.hermes-ui-html-card iframe')]
-      .some(frame => frame.hasAttribute('srcdoc') && parseFloat(frame.style.height) < 60)""")
+      .some(frame => new URL(frame.src).pathname.endsWith('/generative-ui/sandbox.html')
+        && parseFloat(frame.style.height) < 60)""")
     expect(skeleton).to_have_count(0)
     if only_final:
         frame_id = page.locator(f"{CARD} iframe").first.get_attribute("id")
@@ -206,6 +224,14 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
         page.frame_locator(f"#{frame_id}").locator("#increment").click()
     assert page.evaluate("id => document.getElementById(id) === window.originalGuiFrame", frame_id)
     expect(page.frame_locator(f"#{frame_id}").locator("#count")).to_have_text("1")
+    canvas = page.frame_locator(f"#{frame_id}").locator("#canvas-proof")
+    expect(canvas).to_have_attribute("data-has-text-metrics", "true")
+    solid, transition = canvas.evaluate("""canvas => {
+      const ctx = canvas.getContext('2d');
+      return [5, 30].map(x => Array.from(ctx.getImageData(x, 5, 1, 1).data));
+    }""")
+    assert solid == [255, 0, 0, 255]
+    assert 115 <= transition[0] <= 150 and transition[2:] == [255, 255]
     expect(page.locator("#msgInner strong").get_by_text("Summary")).to_be_visible()
     expect(page.locator("#msgInner code.language-javascript")).to_have_attribute("data-highlighted", "1")
     expect(page.locator("#msgInner .mermaid-rendered svg").first).to_be_visible(timeout=20000)
@@ -223,45 +249,53 @@ def run_history_and_isolation(page, state: Path, port: int) -> None:
 
     isolation = f"""
 <div id="probe">Pending</div>
-<button id="grow">Grow</button>
-<form id="no-form" action="http://127.0.0.1:{port}/api/gui-fixture/probe"></form>
+<button id="grow" onclick="window.ordinaryCodeRan=true">Grow</button>
+<a id="link" href="http://127.0.0.1:{port}/api/gui-fixture/probe">Link</a>
+<img id="image" src="http://localhost:{port}/api/gui-fixture/probe">
+<form id="no-form" action="http://127.0.0.1:{port}/api/gui-fixture/probe"><span>Form contents</span></form>
+<link rel="prefetch" href="http://127.0.0.1:{port}/api/gui-fixture/probe">
+<style>
+@import url('http://127.0.0.1:{port}/api/gui-fixture/probe');
+#probe {{ background-image:url('http://127.0.0.1:{port}/api/gui-fixture/probe'); }}
+</style>
 <script>
 const probe = document.getElementById('probe');
-try {{ parent.document.body; }} catch (error) {{ probe.dataset.parent = error.name; }}
-probe.dataset.popup = String(window.open('about:blank'));
-try {{ top.location = '/api/gui-fixture/probe'; }} catch (error) {{ probe.dataset.top = error.name; }}
-document.getElementById('no-form').requestSubmit();
-fetch('http://127.0.0.1:{port}/api/gui-fixture/probe').catch(() => probe.dataset.fetch = 'blocked');
-const image = new Image();
-image.onerror = () => probe.dataset.image = 'blocked';
-image.src = 'http://localhost:{port}/api/gui-fixture/probe';
+</script>
+<script>
+probe.dataset.boundary = [typeof parent, typeof top, typeof location, typeof fetch,
+  typeof window.open, typeof postMessage, typeof WebSocket, typeof Worker].every(v => v === 'undefined');
+const extra = document.createElement('a');
+extra.id = 'dynamic-link';
+extra.setAttribute('href','http://127.0.0.1:{port}/api/gui-fixture/probe');
+probe.append(extra);
 document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'; }};
-throw Error('fixture error');
 </script>
 """
     quoted = f"> {FENCE}ui-html\n> <b id=\"quoted\">Quoted example</b>\n> {FENCE}"
     history = f"Historical preview\n\n{quoted}\n\n{FENCE}ui-html\n{isolation}{FENCE}"
-    with page.expect_event("pageerror", predicate=lambda error: "fixture error" in str(error)):
-        sid = import_session(page, [
-            {"role": "user", "content": f"{FENCE}ui-html\n<p>User code</p>\n{FENCE}"},
-            {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "test-tool", "type": "function",
-                 "function": {"name": "read_file", "arguments": '{"path":"README.md"}'}},
-            ]},
-            {"role": "tool", "tool_call_id": "test-tool", "content": "Tool output fixture"},
-            {"role": "assistant", "content": history},
-        ])
+    sid = import_session(page, [
+        {"role": "user", "content": f"{FENCE}ui-html\n<p>User code</p>\n{FENCE}"},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "test-tool", "type": "function",
+             "function": {"name": "read_file", "arguments": '{"path":"README.md"}'}},
+        ]},
+        {"role": "tool", "tool_call_id": "test-tool", "content": "Tool output fixture"},
+        {"role": "assistant", "content": history},
+    ])
     card = page.locator(CARD)
     expect(card).to_have_count(1)
     expect(page.locator("#msgInner blockquote code.language-ui-html")).to_contain_text("Quoted example")
     _expand_settled_worklog(page)
     expect(page.locator("#msgInner .tool-card").first).to_be_attached()
     preview = page.frame_locator(f"{CARD} iframe")
-    expect(preview.locator("#probe")).to_have_attribute("data-parent", "SecurityError")
-    expect(preview.locator("#probe")).to_have_attribute("data-popup", "null")
-    expect(preview.locator("#probe")).to_have_attribute("data-top", "SecurityError")
-    expect(preview.locator("#probe")).to_have_attribute("data-fetch", "blocked")
-    expect(preview.locator("#probe")).to_have_attribute("data-image", "blocked")
+    expect(preview.locator("#probe")).to_have_attribute("data-boundary", "true")
+    for selector, attr in [("#link", "href"), ("#dynamic-link", "href"), ("#image", "src"), ("#grow", "onclick")]:
+        assert preview.locator(selector).get_attribute(attr) is None
+    expect(preview.locator("#no-form")).to_have_count(0)
+    expect(preview.locator("link[rel=prefetch]")).to_have_count(0)
+    assert preview.locator("body").evaluate("""() => {
+      try { return Boolean(parent.document.body) } catch (error) { return error.name === 'SecurityError' }
+    }""")
     assert card.evaluate("el => el.childElementCount === 1 && el.firstElementChild.tagName === 'IFRAME'")
     expect(card).to_have_css("background-color", "rgba(0, 0, 0, 0)")
     expect(card).to_have_css("border-top-width", "0px")
@@ -324,11 +358,12 @@ throw Error('fixture error');
 def run_load_failure(page) -> None:
     from playwright.sync_api import expect
 
-    page.route("**/extensions/generative-ui/sandbox.html", lambda route: route.abort())
+    page.route("**/extensions/generative-ui/sandbox.html*", lambda route: route.abort())
     source = f"{PREFIX}{FENCE}"
     import_session(page, [USER, {"role": "assistant", "content": source}])
     code = page.locator("#msgInner code.language-ui-html")
-    expect(code).to_be_visible()
+    expect(page.locator(CARD)).to_have_count(1)
+    expect(code).to_be_visible(timeout=12000)
     expect(code).to_contain_text("id=\"count\"")
     expect(page.locator(CARD)).to_have_count(0)
 
@@ -347,6 +382,7 @@ def main() -> None:
             "HERMES_WEBUI_AGENT_DIR": str(state / "no-agent"),
             "HERMES_WEBUI_SKIP_ONBOARDING": "1", "HERMES_WEBUI_HOST": "127.0.0.1",
             "HERMES_WEBUI_PORT": str(port),
+            "HERMES_WEBUI_PASSWORD": FIXTURE_PASSWORD,
             "HERMES_WEBUI_EXTENSION_DIR": str(ROOT / "extensions"),
             "HERMES_WEBUI_EXTENSION_MANIFEST": "generative-ui/manifest.json",
         })
@@ -365,6 +401,11 @@ def main() -> None:
                         args=["--no-sandbox", "--disable-dev-shm-usage"],
                     )
                     page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
+                    shell = base + "/extensions/generative-ui/sandbox.html"
+                    unauthenticated = page.request.get(shell, max_redirects=0)
+                    assert unauthenticated.status in (302, 401)
+                    login = page.request.post(base + "/api/auth/login", data={"password": FIXTURE_PASSWORD})
+                    assert login.ok
                     page.goto(base, wait_until="domcontentloaded")
                     page.wait_for_function("() => document.documentElement.dataset.hermesUiHtml === '1' && !!window.smd")
                     run_stream(page, state, "compact_worklog", "gui-compact")
@@ -373,6 +414,8 @@ def main() -> None:
                     page.evaluate("window._chatActivityDisplayMode = 'compact_worklog'")
                     run_history_and_isolation(page, state, port)
                     failure_page = browser.new_page()
+                    login = failure_page.request.post(base + "/api/auth/login", data={"password": FIXTURE_PASSWORD})
+                    assert login.ok
                     failure_page.goto(base, wait_until="domcontentloaded")
                     failure_page.wait_for_function("() => document.documentElement.dataset.hermesUiHtml === '1'")
                     run_load_failure(failure_page)

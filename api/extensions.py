@@ -5,6 +5,7 @@ configured same-origin script/style injection plus sandboxed static file serving
 It is disabled by default and never executes or fetches third-party URLs.
 """
 
+import base64
 import html
 import http.client
 import json
@@ -2138,6 +2139,35 @@ def _not_found(handler) -> bool:
     return True
 
 
+_GENERATIVE_UI_SANDBOX = "generative-ui/sandbox.html"
+_GENERATIVE_UI_SCRIPT_FILES = ("quickjs.vendor.js", "sandbox-dom.js", "sandbox-runtime.js")
+_GENERATIVE_UI_SCRIPT_SLOT = b"<!-- HERMES_TRUSTED_RUNTIME -->"
+
+
+def _generative_ui_document(asset: Path, raw: bytes) -> tuple[bytes, str]:
+    # Only the administrator-installed shell and its sibling runtime scripts
+    # enter this response. The preview source always arrives over a MessagePort.
+    scripts = []
+    hashes = []
+    for name in _GENERATIVE_UI_SCRIPT_FILES:
+        script_file = asset.parent / name
+        if script_file.is_symlink():
+            raise ValueError("Sandbox runtime asset must be a regular file")
+        script = script_file.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+        if b"</script" in script.lower():
+            raise ValueError("Invalid inline sandbox script")
+        hashes.append("'sha256-" + base64.b64encode(hashlib.sha256(script).digest()).decode() + "'")
+        scripts.append(b"<script>" + script + b"</script>")
+    if raw.count(_GENERATIVE_UI_SCRIPT_SLOT) != 1:
+        raise ValueError("Invalid sandbox document")
+    policy = (
+        "default-src 'none'; script-src " + " ".join(hashes) + " 'wasm-unsafe-eval'; "
+        "style-src 'unsafe-inline'; img-src data:; connect-src 'none'; "
+        "frame-ancestors 'self'; base-uri 'none'; form-action 'none'; sandbox allow-scripts"
+    )
+    return raw.replace(_GENERATIVE_UI_SCRIPT_SLOT, b"\n".join(scripts)), policy
+
+
 def serve_extension_static(handler, parsed) -> bool:
     """Serve a file from the configured extension directory.
 
@@ -2166,14 +2196,28 @@ def serve_extension_static(handler, parsed) -> bool:
     ct_header = "{}; charset=utf-8".format(ct) if ct in _TEXT_MIME_TYPES else ct
     try:
         raw = static_file.read_bytes()
-    except OSError:
+        sandbox_policy = None
+        if rel == _GENERATIVE_UI_SANDBOX:
+            if static_file != root / rel:
+                return _not_found(handler)
+            raw, sandbox_policy = _generative_ui_document(static_file, raw)
+    except (OSError, ValueError):
         return _not_found(handler)
 
     handler.send_response(200)
     handler.send_header("Content-Type", ct_header)
-    handler.send_header("Cache-Control", "no-store")
+    # This one response contains only versioned administrator-installed
+    # assets. Conversation content arrives later on a private browser port.
+    handler.send_header("Cache-Control", "private, max-age=300" if sandbox_policy else "no-store")
     handler.send_header("Content-Length", str(len(raw)))
-    _security_headers(handler)
+    if sandbox_policy is None:
+        _security_headers(handler)
+    else:
+        handler._extension_sandbox_document = True
+        handler.send_header("Content-Security-Policy", sandbox_policy)
+        handler.send_header("X-Content-Type-Options", "nosniff")
+        handler.send_header("Referrer-Policy", "no-referrer")
+        handler.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     handler.end_headers()
     handler.wfile.write(raw)
     return True

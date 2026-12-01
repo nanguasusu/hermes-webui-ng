@@ -1,11 +1,15 @@
 """Generative UI protocol and manifest contract for the shipped extension."""
+import base64
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 import shutil
 import subprocess
+from urllib.parse import urlsplit
 
 import pytest
 
-from api.extensions import get_extension_config
+from api.extensions import get_extension_config, serve_extension_static
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +28,48 @@ def test_extension_manifest_loads_all_assets(monkeypatch, tmp_path):
         "/extensions/generative-ui/renderer.js",
     ]
     assert config["stylesheet_urls"] == ["/extensions/generative-ui/renderer.css"]
+
+
+def test_sandbox_pins_trusted_scripts_and_leaves_other_assets_under_standard_policy(monkeypatch):
+    monkeypatch.setenv("HERMES_WEBUI_EXTENSION_DIR", str(EXTENSIONS))
+
+    class Response:
+        def __init__(self):
+            self.wfile = BytesIO()
+            self.headers = {}
+
+        def send_response(self, status):
+            self.status = status
+
+        def send_header(self, key, value):
+            self.headers[key] = value
+
+        def end_headers(self):
+            pass
+
+    response = Response()
+    serve_extension_static(response, urlsplit("/extensions/generative-ui/sandbox.html?runtime=quickjs-1"))
+    assert response.status == 200
+    body = response.wfile.getvalue()
+    assert len(body) == int(response.headers["Content-Length"])
+    policy = response.headers["Content-Security-Policy"]
+    assert "'wasm-unsafe-eval'" in policy
+    assert "sandbox allow-scripts" in policy
+    assert "connect-src 'none'" in policy
+    assert "frame-ancestors 'self'" in policy
+    assert "X-Frame-Options" not in response.headers
+    assert b"<!-- HERMES_TRUSTED_RUNTIME -->" not in body
+    for name in ("quickjs.vendor.js", "sandbox-dom.js", "sandbox-runtime.js"):
+        script = (EXTENSIONS / "generative-ui" / name).read_bytes()
+        digest = base64.b64encode(sha256(script).digest()).decode()
+        assert f"'sha256-{digest}'" in policy
+        assert b"<script>" + script + b"</script>" in body
+
+    response = Response()
+    serve_extension_static(response, urlsplit("/extensions/generative-ui/renderer.js"))
+    assert response.status == 200
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert "'wasm-unsafe-eval'" not in response.headers.get("Content-Security-Policy", "")
 
 
 def test_fences_from_raw_markdown():
