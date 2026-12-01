@@ -32,27 +32,35 @@
 }
 
 .hermes-ui-html-slot.is-pending {
+  --skeleton-base: color-mix(in srgb, var(--text) 7%, transparent);
+  --skeleton-shine: color-mix(in srgb, var(--text) 13%, transparent);
   position: relative;
-  min-height: clamp(132px, 34vw, 224px);
+  min-height: 64px;
+}
+
+.hermes-ui-html-slot.is-pending::before,
+.hermes-ui-html-slot.is-pending::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  border-radius: 999px;
+  background: linear-gradient(105deg, var(--skeleton-base) 30%,
+    var(--skeleton-shine) 50%, var(--skeleton-base) 70%) 100% 0 / 240% 100%;
+  animation: hermes-ui-html-shimmer 1.8s ease-in-out infinite;
 }
 
 .hermes-ui-html-slot.is-pending::before {
-  content: "";
-  position: absolute;
-  inset: 12px 0;
-  background: linear-gradient(100deg,
-    color-mix(in srgb, var(--text) 8%, transparent) 25%,
-    color-mix(in srgb, var(--text) 16%, transparent) 50%,
-    color-mix(in srgb, var(--text) 8%, transparent) 75%);
-  background-size: 220% 100%;
-  mask:
-    linear-gradient(#000 0 0) 0 0 / 29% 10px no-repeat,
-    linear-gradient(#000 0 0) 4% 100% / 12% 36% no-repeat,
-    linear-gradient(#000 0 0) 24% 100% / 12% 58% no-repeat,
-    linear-gradient(#000 0 0) 44% 100% / 12% 46% no-repeat,
-    linear-gradient(#000 0 0) 64% 100% / 12% 76% no-repeat,
-    linear-gradient(#000 0 0) 84% 100% / 12% 63% no-repeat;
-  animation: hermes-ui-html-shimmer 1.5s ease-in-out infinite;
+  inset-block-start: 14px;
+  inline-size: min(32%, 176px);
+  block-size: 11px;
+}
+
+.hermes-ui-html-slot.is-pending::after {
+  inset-block-start: 36px;
+  inline-size: min(58%, 340px);
+  block-size: 8px;
+  opacity: .8;
+  animation-delay: .12s;
 }
 
 .hermes-ui-html-card.is-ready {
@@ -62,10 +70,11 @@
 
 @keyframes hermes-ui-html-shimmer {
   from { background-position: 100% 0; }
-  to { background-position: -85% 0; }
+  to { background-position: 0 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hermes-ui-html-slot.is-pending::before { animation: none; }
+  .hermes-ui-html-slot.is-pending::before,
+  .hermes-ui-html-slot.is-pending::after { animation: none; }
   .hermes-ui-html-card { transition: none; }
 }
