@@ -20,25 +20,28 @@
   let sessionId;
   let scanFrame = 0;
   let layoutFrame = 0;
-  let fullscreen = null;
   let template;
 
-  function element(tag, className, text) {
+  function element(tag, className) {
     const node = document.createElement(tag);
     if (className) node.className = className;
-    if (text) node.textContent = text;
     return node;
   }
 
-  function button(label, action) {
-    const node = element('button', '', label);
-    node.type = 'button';
-    node.addEventListener('click', action);
-    return node;
-  }
-
-  function theme() {
-    return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  function themeFields(card) {
+    const body = getComputedStyle(card.view.body);
+    const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    card.frame.style.colorScheme = theme;
+    return {
+      theme,
+      appearance: {
+        background: body.getPropertyValue('--bg').trim(),
+        foreground: body.color,
+        fontFamily: body.fontFamily,
+        fontSize: body.fontSize,
+        lineHeight: body.lineHeight,
+      },
+    };
   }
 
   function sandboxTemplate() {
@@ -50,122 +53,48 @@
   }
 
   function sendTheme(card) {
-    card.frame.contentWindow?.postMessage({id: card.id, type: 'theme', theme: theme()}, '*');
+    card.frame.contentWindow?.postMessage({id: card.id, type: 'theme', ...themeFields(card)}, '*');
   }
 
-  function setStatus(card, text) {
-    card.status.textContent = text;
-    card.status.hidden = !text;
-    scheduleLayout();
-  }
-
-  function failed(card, text) {
+  function failed(card, error) {
     card.failed = true;
-    card.frame.hidden = true;
-    card.toggle.disabled = true;
-    card.fullscreen.disabled = true;
-    card.code.hidden = false;
-    card.sourceButton.textContent = 'Hide source';
-    card.sourceButton.setAttribute('aria-expanded', 'true');
-    setStatus(card, text);
-  }
-
-  function leaveFullscreen() {
-    const card = fullscreen;
-    if (!card) return;
-    fullscreen = null;
-    if (document.fullscreenElement === card.node) document.exitFullscreen().catch(() => {});
-    if (card.node.hasAttribute('popover')) {
-      card.node.hidePopover();
-      card.node.removeAttribute('popover');
-    }
-    card.node.classList.remove('is-fullscreen');
-    card.fullscreen.textContent = 'Full screen';
-    card.fullscreen.setAttribute('aria-pressed', 'false');
-    scheduleLayout();
-  }
-
-  function toggleFullscreen(card) {
-    if (fullscreen === card) {
-      leaveFullscreen();
-      return;
-    }
-    leaveFullscreen();
-    fullscreen = card;
-    card.node.classList.add('is-fullscreen');
-    card.fullscreen.textContent = 'Exit full screen';
-    card.fullscreen.setAttribute('aria-pressed', 'true');
-    if (card.node.showPopover) {
-      card.node.setAttribute('popover', 'manual');
-      card.node.showPopover();
-    } else {
-      card.node.requestFullscreen?.().catch(() => {});
-    }
-    card.fullscreen.focus();
+    freeCard(card);
+    console.warn('[Hermes Generative UI]', error);
+    scheduleScan();
   }
 
   function makeCard(view, source) {
     const id = 'hermes-ui-html-' + crypto.getRandomValues(new Uint32Array(2)).join('-');
-    const node = element('section', 'hermes-ui-html-card');
-    const toolbar = element('div', 'hermes-ui-html-toolbar');
-    const label = element('strong', '', 'Interactive preview');
-    const status = element('p', 'hermes-ui-html-status', 'Loading preview…');
-    const code = element('pre', 'hermes-ui-html-code', source);
+    const node = element('div', 'hermes-ui-html-card');
     const frame = element('iframe');
     node.id = id;
-    node.setAttribute('aria-label', 'Interactive preview');
-    status.setAttribute('role', 'status');
-    code.hidden = true;
-    code.id = `${id}-source`;
     frame.id = `${id}-frame`;
     frame.title = 'Generated HTML preview';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';
     frame.style.height = '280px';
+    node.append(frame);
 
-    const card = {id, node, frame, status, code, source};
-    card.toggle = button('Collapse', () => {
-      frame.hidden = !frame.hidden;
-      card.toggle.textContent = frame.hidden ? 'Expand' : 'Collapse';
-      card.toggle.setAttribute('aria-expanded', String(!frame.hidden));
-      card.fullscreen.disabled = frame.hidden;
-      if (frame.hidden && fullscreen === card) leaveFullscreen();
-      scheduleLayout();
-    });
-    card.toggle.setAttribute('aria-controls', frame.id);
-    card.toggle.setAttribute('aria-expanded', 'true');
-    card.fullscreen = button('Full screen', () => toggleFullscreen(card));
-    card.fullscreen.setAttribute('aria-pressed', 'false');
-    card.sourceButton = button('Show source', () => {
-      code.hidden = !code.hidden;
-      card.sourceButton.textContent = code.hidden ? 'Show source' : 'Hide source';
-      card.sourceButton.setAttribute('aria-expanded', String(!code.hidden));
-      scheduleLayout();
-    });
-    card.sourceButton.setAttribute('aria-controls', code.id);
-    card.sourceButton.setAttribute('aria-expanded', 'false');
-    toolbar.append(label, card.toggle, card.fullscreen, card.sourceButton);
-    node.append(toolbar, status, frame, code);
-    card.view = view;
+    const card = {id, node, frame, source, view};
     layer.append(node);
     layoutObserver.observe(node);
     frames.set(id, card);
 
+    card.timer = setTimeout(() => failed(card, 'Preview did not load.'), 8000);
     sandboxTemplate().then(html => {
       if (!node.isConnected) return;
-      const config = JSON.stringify({id, parentOrigin: location.origin, theme: theme()}).replaceAll('<', '\\u003c');
+      const config = JSON.stringify({id, parentOrigin: location.origin, ...themeFields(card)})
+        .replaceAll('<', '\\u003c');
       frame.srcdoc = html
         .replace('/* HERMES_UI_CONFIG */ null', () => config)
         .replace('<!-- HERMES_UI_CONTENT -->', () => source);
-      card.timer = setTimeout(() => failed(card, 'Preview did not load. The source is available below.'), 8000);
-    }).catch(() => {
-      if (node.isConnected) failed(card, 'Preview could not be loaded. The source is available below.');
+    }).catch(error => {
+      if (node.isConnected) failed(card, error);
     });
     return card;
   }
 
   function freeCard(card) {
-    if (fullscreen === card) leaveFullscreen();
     clearTimeout(card.timer);
     frames.delete(card.id);
     layoutObserver.unobserve(card.node);
@@ -176,16 +105,12 @@
     if (event.origin !== 'null' || !event.data || typeof event.data !== 'object') return;
     const {id, type, height} = event.data;
     const card = frames.get(id);
-    if (!card || card.failed || event.source !== card.frame.contentWindow) return;
+    if (!card || event.source !== card.frame.contentWindow) return;
     if (type === 'ready') {
       clearTimeout(card.timer);
-      if (!card.scriptError) setStatus(card, '');
       sendTheme(card);
-    } else if (type === 'error') {
-      card.scriptError = true;
-      setStatus(card, 'The preview reported a script error.');
-    } else if (type === 'resize' && Number.isFinite(height) && height > 0) {
-      const px = `${Math.min(720, Math.max(120, Math.ceil(height)))}px`;
+    } else if (type === 'resize' && Number.isFinite(height) && height >= 0) {
+      const px = `${Math.min(720, Math.ceil(height))}px`;
       if (card.frame.style.height !== px) card.frame.style.height = px;
     }
   });
@@ -315,7 +240,7 @@
         card.view = view;
         next.set(key, card);
         usedCards.add(card);
-        place(card, view.body, available[position]?.parentElement, usedSlots, usedSources);
+        if (!card.failed) place(card, view.body, available[position]?.parentElement, usedSlots, usedSources);
       }
     }
     for (const card of cards.values()) if (!usedCards.has(card)) freeCard(card);
@@ -341,15 +266,14 @@
     layoutFrame = 0;
     const origin = layer.getBoundingClientRect();
     for (const card of cards.values()) {
+      if (card.failed) continue;
       const rect = card.slot.getBoundingClientRect();
-      if (fullscreen !== card) {
-        card.node.hidden = !rect.width;
-        if (!rect.width) continue;
-        card.node.style.left = `${rect.left - origin.left}px`;
-        card.node.style.top = `${rect.top - origin.top}px`;
-        card.node.style.width = `${rect.width}px`;
-        card.slot.style.height = `${card.node.offsetHeight}px`;
-      }
+      card.node.hidden = !rect.width;
+      if (!rect.width) continue;
+      card.node.style.left = `${rect.left - origin.left}px`;
+      card.node.style.top = `${rect.top - origin.top}px`;
+      card.node.style.width = `${rect.width}px`;
+      card.slot.style.height = `${card.node.offsetHeight}px`;
     }
   }
 
@@ -361,19 +285,16 @@
   layoutObserver.observe(transcript);
   layoutObserver.observe(scroller);
   window.addEventListener('resize', scheduleLayout);
-  document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement && fullscreen && !fullscreen.node.hasAttribute('popover')) leaveFullscreen();
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && fullscreen) leaveFullscreen();
-  });
   new MutationObserver(scheduleScan).observe(transcript, {
     childList: true, subtree: true, characterData: true, attributes: true,
     attributeFilter: ['data-raw-text', 'hidden', 'open', 'aria-hidden'],
   });
   new MutationObserver(() => {
-    for (const card of cards.values()) sendTheme(card);
-  }).observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+    for (const card of frames.values()) sendTheme(card);
+  }).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['class', 'data-skin', 'data-font-size', 'style'],
+  });
   document.addEventListener(liveEvent, event => {
     const view = event.detail;
     if (view.body) liveBodies.set(view.body, view);

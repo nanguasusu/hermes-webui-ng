@@ -9,6 +9,7 @@
       color-scheme: light;
       --ui-background: #fff;
       --ui-foreground: #24292f;
+      font: 14px/1.5 system-ui, sans-serif;
     }
     :root[data-theme="dark"] {
       color-scheme: dark;
@@ -17,13 +18,11 @@
     }
     body {
       margin: 0;
-      padding: 12px;
-      background: var(--ui-background);
       color: var(--ui-foreground);
-      font: 14px/1.5 system-ui, sans-serif;
       overflow-wrap: anywhere;
       display: flow-root;
     }
+    :where(body > :first-child) { margin-block-start: 0; }
     img, svg, canvas { max-width: 100%; }
   </style>
   <script>
@@ -35,21 +34,27 @@
         parent.postMessage({id: config.id, type, ...fields}, config.parentOrigin);
       };
       const root = document.documentElement;
-      root.dataset.theme = config.theme;
+      function applyTheme({theme, appearance}) {
+        root.dataset.theme = theme;
+        // An open WebUI tab may still send only the light/dark theme during an update.
+        if (!appearance) return;
+        root.style.setProperty('--ui-background', appearance.background);
+        root.style.setProperty('--ui-foreground', appearance.foreground);
+        root.style.fontFamily = appearance.fontFamily;
+        root.style.fontSize = appearance.fontSize;
+        root.style.lineHeight = appearance.lineHeight;
+      }
+      applyTheme(config);
       window.addEventListener('message', (event) => {
         if (event.source !== parent || event.origin !== config.parentOrigin) return;
         const data = event.data;
         if (data?.id === config.id && data.type === 'theme' && ['light', 'dark'].includes(data.theme)) {
-          root.dataset.theme = data.theme;
+          applyTheme(data);
         }
       });
-      window.addEventListener('error', (event) => {
-        if (event instanceof ErrorEvent) post('error');
-      });
-      window.addEventListener('unhandledrejection', () => post('error'));
       document.addEventListener('DOMContentLoaded', () => {
         let pending = false;
-        let lastHeight = 0;
+        let lastHeight = -1;
         function measure() {
           pending = false;
           const body = document.body;

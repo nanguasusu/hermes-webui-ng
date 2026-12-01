@@ -1,7 +1,7 @@
 ---
 name: generative-ui
 description: Render interactive answers in Hermes WebUI.
-version: 1.0.1
+version: 1.0.2
 metadata:
   hermes:
     tags: [webui, visualization, html, svg]
@@ -47,6 +47,8 @@ Here is the weekly breakdown. Select a bar for its value.
 ````
 
 Include the relevant data directly and label the units. Use inline CSS, plain browser JavaScript, and inline SVG. Use responsive widths, a viewBox for SVG, semantic controls and visible focus. Use `--ui-background` and `--ui-foreground` for colors that follow the WebUI theme.
+
+Let the widget sit directly in the chat. Default to a transparent outer background and align the content with the surrounding message. Use fills, borders, and padding for elements that need them, such as a selected bar or an individual summary card.
 
 Wrap inline script declarations in an immediately invoked function, as in the example. Prefer names such as `plotTop` for chart coordinates. A top-level `const top` in a classic browser script collides with `window.top` and prevents the whole script from running.
 

@@ -170,6 +170,8 @@ def run_stream(page, state: Path, mode: str, stream: str) -> None:
     deliver(state, stream, 4, "done", {"session": payload, "stream_id": stream})
     page.wait_for_function("() => !S.busy && !document.getElementById('liveAssistantTurn')")
     expect(page.locator(CARD)).to_have_count(2)
+    page.wait_for_function("""() => [...document.querySelectorAll('.hermes-ui-html-card iframe')]
+      .some(frame => frame.hasAttribute('srcdoc') && parseFloat(frame.style.height) < 60)""")
     if only_final:
         frame_id = page.locator(f"{CARD} iframe").first.get_attribute("id")
         page.evaluate("id => { window.originalGuiFrame = document.getElementById(id); }", frame_id)
@@ -212,16 +214,18 @@ throw Error('fixture error');
 """
     quoted = f"> {FENCE}ui-html\n> <b id=\"quoted\">Quoted example</b>\n> {FENCE}"
     history = f"Historical preview\n\n{quoted}\n\n{FENCE}ui-html\n{isolation}{FENCE}"
-    sid = import_session(page, [
-        {"role": "user", "content": f"{FENCE}ui-html\n<p>User code</p>\n{FENCE}"},
-        {"role": "assistant", "content": None, "tool_calls": [
-            {"id": "test-tool", "type": "function",
-             "function": {"name": "read_file", "arguments": '{"path":"README.md"}'}},
-        ]},
-        {"role": "tool", "tool_call_id": "test-tool", "content": "Tool output fixture"},
-        {"role": "assistant", "content": history},
-    ])
-    expect(page.locator(CARD)).to_have_count(1)
+    with page.expect_event("pageerror", predicate=lambda error: "fixture error" in str(error)):
+        sid = import_session(page, [
+            {"role": "user", "content": f"{FENCE}ui-html\n<p>User code</p>\n{FENCE}"},
+            {"role": "assistant", "content": None, "tool_calls": [
+                {"id": "test-tool", "type": "function",
+                 "function": {"name": "read_file", "arguments": '{"path":"README.md"}'}},
+            ]},
+            {"role": "tool", "tool_call_id": "test-tool", "content": "Tool output fixture"},
+            {"role": "assistant", "content": history},
+        ])
+    card = page.locator(CARD)
+    expect(card).to_have_count(1)
     expect(page.locator("#msgInner blockquote code.language-ui-html")).to_contain_text("Quoted example")
     _expand_settled_worklog(page)
     expect(page.locator("#msgInner .tool-card").first).to_be_attached()
@@ -231,7 +235,11 @@ throw Error('fixture error');
     expect(preview.locator("#probe")).to_have_attribute("data-top", "SecurityError")
     expect(preview.locator("#probe")).to_have_attribute("data-fetch", "blocked")
     expect(preview.locator("#probe")).to_have_attribute("data-image", "blocked")
-    expect(page.locator(CARD)).to_contain_text("script error")
+    assert card.evaluate("el => el.childElementCount === 1 && el.firstElementChild.tagName === 'IFRAME'")
+    expect(card).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    expect(card).to_have_css("border-top-width", "0px")
+    expect(preview.locator("body")).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    expect(preview.locator("body")).to_have_css("padding-left", "0px")
     assert not (state / "unexpected-request").exists()
     assert len(page.context.pages) == 1
 
@@ -254,18 +262,27 @@ throw Error('fixture error');
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390
     preview.locator("#grow").click()
     expect(frame).to_have_css("height", "720px")
-    page.locator(CARD).get_by_role("button", name="Collapse").click()
-    expect(frame).to_be_hidden()
-    page.locator(CARD).get_by_role("button", name="Expand").click()
-    expect(frame).to_be_visible()
-    page.locator(CARD).get_by_role("button", name="Full screen").click()
-    expect(page.locator(CARD)).to_have_class("hermes-ui-html-card is-fullscreen")
-    page.keyboard.press("Escape")
-    expect(page.locator(CARD)).to_have_class("hermes-ui-html-card")
-    page.evaluate("document.documentElement.classList.add('dark')")
-    expect(preview.locator("html")).to_have_attribute("data-theme", "dark")
-    page.evaluate("document.documentElement.classList.remove('dark')")
-    expect(preview.locator("html")).to_have_attribute("data-theme", "light")
+    for theme, skin, font_size in [("dark", "graphite", "large"), ("light", "terracotta", "small")]:
+        page.evaluate("""([theme, skin, fontSize]) => {
+          const root = document.documentElement;
+          root.classList.toggle('dark', theme === 'dark');
+          root.dataset.skin = skin;
+          root.dataset.fontSize = fontSize;
+        }""", [theme, skin, font_size])
+        expect(preview.locator("html")).to_have_attribute("data-theme", theme)
+        expected = page.locator(".hermes-ui-html-slot").evaluate("""slot => {
+          const style = getComputedStyle(slot.closest('.msg-body'));
+          return {
+            color: style.color,
+            'font-family': style.fontFamily,
+            'font-size': style.fontSize,
+            'line-height': style.lineHeight,
+            '--ui-background': style.getPropertyValue('--bg').trim(),
+          };
+        }""")
+        for name, value in expected.items():
+            expect(preview.locator("body")).to_have_css(name, value)
+        expect(frame).to_have_css("color-scheme", theme)
 
     other = import_session(page, [USER, {"role": "assistant", "content": "Plain text."}])
     assert other != sid
@@ -283,9 +300,10 @@ def run_load_failure(page) -> None:
     page.route("**/extensions/generative-ui/sandbox.html", lambda route: route.abort())
     source = f"{PREFIX}{FENCE}"
     import_session(page, [USER, {"role": "assistant", "content": source}])
-    expect(page.locator(CARD)).to_contain_text("Preview could not be loaded.")
-    expect(page.locator(f"{CARD} pre")).to_contain_text("id=\"count\"")
-    expect(page.locator(f"{CARD} iframe")).to_be_hidden()
+    code = page.locator("#msgInner code.language-ui-html")
+    expect(code).to_be_visible()
+    expect(code).to_contain_text("id=\"count\"")
+    expect(page.locator(CARD)).to_have_count(0)
 
 
 def main() -> None:
