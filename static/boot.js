@@ -534,7 +534,7 @@ function handleWorkspaceClose(){
 // display:none and the composer's workspace toggle is the reachable invoker.
 function _workspacePanelInvokerForBand(){
   return _isCompactWorkspaceViewport()
-    ? $('btnWorkspacePanelToggle')
+    ? $(document.documentElement.dataset.chatLayout==='focus'?'composerMobileConfigBtn':'btnWorkspacePanelToggle')
     : $('btnWorkspacePanelEdgeToggle');
 }
 
@@ -919,7 +919,7 @@ function closeMobileWorkspacePanelFromChat(e){
   // here (closing the panel) and then the button's click reopens it, leaving
   // the panel stuck open.
   const t=e.target&&e.target.closest
-    ? e.target.closest('#btnWorkspacePanelToggle, #btnWorkspacePanelEdgeToggle, .workspace-toggle-btn, .mobile-files-btn')
+    ? e.target.closest('#btnWorkspacePanelToggle, #btnWorkspacePanelEdgeToggle, #focusComposerWorkspacePanelAction, .workspace-toggle-btn, .mobile-files-btn')
     : null;
   if(t) return;
   // Deliberate close (see closeWorkspacePanel): the keyboard-triggered
@@ -3858,8 +3858,8 @@ const _COMPOSER_CONTROL_TOGGLE_DEFS=[
   {key:'hide_composer_attach',label:'Attach',labelKey:'composer_control_attach',selectors:['#btnAttach'],orderSelector:'#btnAttach',orderGroup:'left'},
   {key:'hide_composer_saved_prompts',label:'Saved prompts',labelKey:'composer_control_saved_prompts',selectors:['#btnSavedPrompts'],orderSelector:'#btnSavedPrompts',orderGroup:'left'},
   {key:'hide_composer_mic',label:'Mic',labelKey:'composer_control_mic',selectors:['#btnMic'],orderSelector:'#btnMic',orderGroup:'left'},
-  {key:'hide_composer_profile',label:'Profile',labelKey:'composer_control_profile',selectors:['#profileChipWrap'],orderSelector:'#profileChipWrap',orderGroup:'left'},
-  {key:'hide_composer_workspace',label:'Workspace',labelKey:'composer_control_workspace',selectors:['.composer-ws-wrap','#composerMobileWorkspaceAction'],orderSelector:'.composer-ws-wrap',orderGroup:'left'},
+  {key:'hide_composer_profile',label:'Profile',labelKey:'composer_control_profile',selectors:['#profileChipWrap','#focusComposerProfileAction'],orderSelector:'#profileChipWrap',orderGroup:'left'},
+  {key:'hide_composer_workspace',label:'Workspace',labelKey:'composer_control_workspace',selectors:['.composer-ws-wrap','#composerMobileWorkspaceAction','#focusComposerWorkspacePanelAction'],orderSelector:'.composer-ws-wrap',orderGroup:'left'},
   {key:'hide_composer_model',label:'Model',labelKey:'composer_control_model',selectors:['.composer-model-wrap','#composerMobileModelAction'],orderSelector:'.composer-model-wrap',orderGroup:'left'},
   {key:'hide_composer_reasoning',label:'Reasoning',labelKey:'composer_control_reasoning',selectors:['#composerReasoningWrap','#composerMobileReasoningAction'],orderSelector:'#composerReasoningWrap',orderGroup:'left'},
   {key:'hide_composer_context',label:'Context',labelKey:'composer_control_context',selectors:['#ctxIndicatorWrap','#composerMobileContextAction'],orderSelector:'#ctxIndicatorWrap',orderGroup:'right'},
@@ -3872,7 +3872,7 @@ const _COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS=[
   {key:'hide_composer_bg_badge',label:'Background badge',labelKey:'composer_control_bg_badge',selectors:['#bgBadge'],orderSelector:'#bgBadge',orderGroup:'right'},
   {key:'hide_composer_mobile_config',label:'Mobile config',labelKey:'composer_control_mobile_config',selectors:['#composerMobileConfigBtn'],orderSelector:'#composerMobileConfigBtn',orderGroup:'left'},
   {key:'hide_composer_quota_chip',label:'Quota chip',labelKey:'composer_control_quota_chip',selectors:['#providerQuotaChip','#composerMobileQuotaAction'],orderSelector:'#providerQuotaChip',orderGroup:'left'},
-  {key:'hide_composer_toolsets',label:'Toolsets',labelKey:'composer_control_toolsets',selectors:['#composerToolsetsWrap'],orderSelector:'#composerToolsetsWrap',orderGroup:'left'},
+  {key:'hide_composer_toolsets',label:'Toolsets',labelKey:'composer_control_toolsets',selectors:['#composerToolsetsWrap','#focusComposerToolsetsAction'],orderSelector:'#composerToolsetsWrap',orderGroup:'left'},
   {key:'hide_composer_status',label:'Status',labelKey:'composer_control_status',selectors:['#composerStatus'],orderSelector:'#composerStatus',orderGroup:'right'},
 ];
 window._COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS=_COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS;
@@ -3941,6 +3941,68 @@ function _composerControlVisibilityFromSettings(settings){
 }
 window._composerControlVisibilityFromSettings=_composerControlVisibilityFromSettings;
 
+const _focusComposerKeys={
+  hide_composer_saved_prompts:'show_focus_composer_saved_prompts',
+  hide_composer_mic:'show_focus_composer_mic',
+  hide_composer_voice_mode:'show_focus_composer_voice_mode',
+};
+const _focusComposerVisibility={};
+const _focusChatScroller=$('messages');
+
+function _chatIsFocused(){
+  return document.documentElement.dataset.chatLayout==='focus';
+}
+
+function _syncFocusChatScroll(){
+  _focusChatScroller.parentElement.classList.toggle('focus-chat-scrolled',_chatIsFocused()&&_focusChatScroller.scrollTop>1);
+}
+
+function _captureChatLayoutScroll(){
+  const scroll=_captureMessageScrollSnapshot();
+  if(scroll.bottom>20){
+    scroll.pinned=false;
+    scroll.userUnpinned=true;
+  }
+  return scroll;
+}
+
+function _applyChatLayout(value){
+  const layout=value==='focus'?'focus':'standard';
+  const previous=document.documentElement.dataset.chatLayout||'standard';
+  if(previous===layout)return;
+  const scroll=_focusChatScroller.clientHeight?_captureChatLayoutScroll():null;
+  _onPhoneBoundaryChange();
+  closeProfileDropdown();
+  closeToolsetsDropdown();
+  document.documentElement.dataset.chatLayout=layout;
+  const trigger=$('composerMobileConfigBtn');
+  const english='Workspace, model, quota, reasoning, and context settings';
+  const label=layout==='focus'?t('focus_composer_more'):english;
+  trigger.title=label;
+  trigger.setAttribute('aria-label',label);
+  $('composerMobileConfigPanel').setAttribute('aria-label',label);
+  if(scroll)_restoreMessageScrollSnapshotSameFrame(scroll);
+  _syncFocusChatScroll();
+  _scheduleComposerFit();
+}
+
+function _hydrateChatLayout(settings){
+  for(const key of Object.values(_focusComposerKeys)) _focusComposerVisibility[key]=!!settings[key];
+  _applyChatLayout(settings.chat_layout);
+  const control=$('settingsChatLayout');
+  if(control)control.value=settings.chat_layout==='focus'?'focus':'standard';
+}
+
+function _effectiveComposerControlVisibility(){
+  const base=window._composerControlVisibility||{};
+  if(!_chatIsFocused())return base;
+  const effective={...base,hide_composer_mobile_config:false};
+  for(const [key,setting] of Object.entries(_focusComposerKeys))effective[key]=!_focusComposerVisibility[setting];
+  return effective;
+}
+
+_focusChatScroller.addEventListener('scroll',_syncFocusChatScroll,{passive:true});
+
 function _setComposerControlHidden(el, hidden){
   if(!el) return;
   el.classList.toggle('composer-control-hidden', !!hidden);
@@ -3949,7 +4011,7 @@ function _setComposerControlHidden(el, hidden){
 }
 
 function _applyComposerFooterVisibilitySettings(){
-  const hidden=window._composerControlVisibility||{};
+  const hidden=_effectiveComposerControlVisibility();
   if(hidden.hide_composer_attach&&typeof _dismissAttachChoice==='function')_dismissAttachChoice();
   for(const def of _allComposerControlToggleDefs()){
     const isHidden=!!hidden[def.key];
@@ -4152,6 +4214,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._largeTextPasteAsAttachment=s.large_text_paste_as_attachment!==false;
     window._projectQuickCreate=!!s.project_quick_create_buttons;
     window._composerControlVisibility=_composerControlVisibilityFromSettings(s);
+    _hydrateChatLayout(s);
     window._composerControlOrder=_sanitizeComposerControlOrder(s.composer_control_order);
     _applyComposerControlOrder(window._composerControlOrder);
     window._showTitlebarProfile=!!s.show_titlebar_profile;

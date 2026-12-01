@@ -14784,6 +14784,10 @@ _SETTINGS_DEFAULTS = {
     "run_journal_archive_ttl_days": 0,  # delete ARCHIVES older than N days; 0 = never (keep forever)
     "session_endless_scroll": False,  # auto-load older transcript pages while scrolling upward
     "chat_activity_display_mode": "compact_worklog",  # compact_worklog | transparent_stream | hide_all_activity
+    "chat_layout": "standard",
+    "show_focus_composer_saved_prompts": False,
+    "show_focus_composer_mic": False,
+    "show_focus_composer_voice_mode": False,
     "transparent_stream_event_timestamps": True,  # show per-event timestamp chips inside Transparent Stream
     "auto_scroll_follow": True,  # follow new output to the bottom while streaming (Codex/Claude-Code-style sticky bottom); the user scrolling up unpins and is respected
     "worklog_details_expanded_default": False,  # opt-in: expand Worklog details by default; default remains folded
@@ -15095,6 +15099,7 @@ _SETTINGS_ENUM_VALUES = {
     "auto_title_refresh_every": {"0", "5", "10", "20"},
     "default_message_mode": {"queue", "interrupt", "steer"},
     "chat_activity_display_mode": {"compact_worklog", "transparent_stream", "hide_all_activity"},
+    "chat_layout": {"standard", "focus"},
     "structured_code_default_view": {"auto", "on", "off"},
 }
 _SETTINGS_INT_RANGES = {
@@ -15165,6 +15170,9 @@ _SETTINGS_BOOL_KEYS = {
     "hide_composer_mic",
     "show_titlebar_profile",
     "hide_composer_voice_mode",
+    "show_focus_composer_saved_prompts",
+    "show_focus_composer_mic",
+    "show_focus_composer_voice_mode",
     "hide_composer_yolo",
     "hide_composer_profile",
     "hide_composer_workspace",
@@ -15318,7 +15326,7 @@ def save_settings(settings: dict) -> dict:
                     skin_was_explicit = True
                 continue
             # Validate enum-constrained keys
-            if k in _SETTINGS_ENUM_VALUES and v not in _SETTINGS_ENUM_VALUES[k]:
+            if k in _SETTINGS_ENUM_VALUES and (not isinstance(v, str) or v not in _SETTINGS_ENUM_VALUES[k]):
                 continue
             # Validate bounded integer settings.
             if k in _SETTINGS_INT_RANGES:

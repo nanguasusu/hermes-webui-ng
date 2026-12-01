@@ -169,6 +169,13 @@ When adding a control, consider where users will find it on both wide desktop an
 mobile. If a setting or quota/control surface does not fit in the composer, route
 it through the appropriate Control Center panel instead of squeezing the footer.
 
+**Settings → Appearance → Chat layout** offers Standard and Focus. Focus uses
+a shared 760 px transcript and composer column, a scroll fade at the top,
+and the existing compact composer panel for less frequent controls. On narrow
+screens the same panel holds model and reasoning. Saved prompts, microphone,
+and voice mode have independent visibility in Focus and can be restored in the
+existing chat footer settings. Standard keeps its own visibility choices.
+
 ### Composer sizing
 
 The composer grows with its content up to a 200px cap. Where the browser supports

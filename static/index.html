@@ -197,6 +197,10 @@
       <div class="panel-head">
         <h2 class="panel-head-title" data-i18n="tab_chat">Chat</h2>
         <div class="panel-head-actions">
+          <button type="button" class="panel-head-btn focus-sidebar-toggle" onclick="toggleSidebar()"
+            aria-label="Toggle sidebar" title="Toggle sidebar" data-i18n-title="focus_toggle_sidebar" data-i18n-aria-label="focus_toggle_sidebar" aria-expanded="true" aria-controls="panelChat">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 5v14"/></svg>
+          </button>
           <button class="panel-head-btn has-tooltip has-tooltip--bottom-right" id="btnNewChat" data-tooltip="New conversation (Cmd+K)" data-i18n-title="new_conversation" aria-label="New conversation">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </button>
@@ -695,8 +699,9 @@
                 </button>
               </div>
             </div>
-            <button class="icon-btn composer-mobile-config-btn" id="composerMobileConfigBtn" type="button" onclick="toggleMobileComposerConfig()" title="Workspace, model, quota, reasoning, and context settings" aria-label="Workspace, model, quota, reasoning, and context settings" aria-haspopup="true" aria-expanded="false" aria-controls="composerMobileConfigPanel">
+            <button class="icon-btn composer-mobile-config-btn" id="composerMobileConfigBtn" type="button" onclick="toggleMobileComposerConfig();focusComposerConfigFromKeyboard(event)" title="Workspace, model, quota, reasoning, and context settings" aria-label="Workspace, model, quota, reasoning, and context settings" aria-expanded="false" aria-controls="composerMobileConfigPanel">
               <svg id="composerMobileCtxRing" viewBox="0 0 36 36" width="24" height="24" style="display:block;overflow:visible;transform:rotate(-90deg)" aria-hidden="true"><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3.5" opacity="0.2"/><circle id="ctx-arc" cx="18" cy="18" r="14" fill="none" stroke="#22c55e" stroke-width="3.5" stroke-dasharray="87.96 87.96" stroke-dashoffset="87.96" stroke-linecap="round"/><text id="ctx-num" x="18" y="18" text-anchor="middle" dominant-baseline="middle" style="transform:rotate(90deg);transform-origin:18px 18px;font-size:9px;font-weight:700;fill:currentColor;stroke:none">0</text></svg>
+              <svg class="focus-composer-more-icon" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
             </button>
             <div class="composer-model-wrap">
               <button class="composer-model-chip" id="composerModelChip" type="button" onclick="toggleModelDropdown()" title="Conversation model" aria-expanded="false" aria-controls="composerModelDropdown">
@@ -779,6 +784,18 @@
             </button>
           </div>
           <div class="composer-mobile-config-panel" id="composerMobileConfigPanel" aria-label="Workspace, model, quota, reasoning, and context settings">
+            <button class="composer-mobile-config-action focus-composer-action" id="focusComposerWorkspacePanelAction" type="button" onclick="closeMobileComposerConfig();toggleWorkspacePanel()" aria-controls="workspaceFilesPanel">
+              <svg class="composer-model-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              <span class="composer-mobile-config-copy"><span class="composer-mobile-config-value" data-i18n="workspace_panel_toggle">Toggle workspace files panel</span></span>
+            </button>
+            <button class="composer-mobile-config-action focus-composer-action" id="focusComposerProfileAction" type="button" onclick="toggleProfileDropdown(event)" aria-haspopup="true" aria-controls="profileDropdown">
+              <svg class="composer-model-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/></svg>
+              <span class="composer-mobile-config-copy"><span class="composer-mobile-config-kicker" data-i18n="composer_control_profile">Profile</span><span class="composer-mobile-config-value" id="focusComposerProfileLabel"></span></span>
+            </button>
+            <button class="composer-mobile-config-action focus-composer-action" id="focusComposerToolsetsAction" type="button" onclick="toggleToolsetsDropdown(this)" aria-haspopup="true" aria-expanded="false" aria-controls="composerToolsetsDropdown">
+              <svg class="composer-model-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14 6.3a5 5 0 0 0-5.8 6.4l-4.8 4.8a2 2 0 1 0 2.8 2.8l4.8-4.8A5 5 0 0 0 17.5 9l-3.1 3.1-2.6-.6-.6-2.6z"/></svg>
+              <span class="composer-mobile-config-copy"><span class="composer-mobile-config-kicker" data-i18n="composer_control_toolsets">Toolsets</span><span class="composer-mobile-config-value" id="focusComposerToolsetsLabel"></span></span>
+            </button>
             <button class="composer-mobile-config-action" id="composerMobileWorkspaceAction" type="button" onclick="toggleComposerWsDropdown()" title="Switch workspace" aria-label="Switch workspace" aria-haspopup="true" aria-expanded="false" aria-controls="composerWsDropdown">
               <span class="composer-workspace-icon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
               <span class="composer-mobile-config-copy"><span class="composer-mobile-config-kicker" data-i18n="composer_mobile_workspace">Workspace</span><span class="composer-mobile-config-value" id="composerMobileWorkspaceLabel"></span></span>
@@ -1197,6 +1214,13 @@
               <label id="tabVisibilityLabel" data-i18n="settings_label_tab_visibility">Sidebar tabs</label>
               <div id="tabVisibilityChips" class="tab-visibility-chips" role="group" aria-labelledby="tabVisibilityLabel"></div>
               <div style="font-size:11px;color:var(--muted);margin-top:4px" data-i18n="settings_desc_tab_visibility">Choose which tabs appear in the sidebar and rail. Drag chips to reorder them. Chat and Settings are always visible.</div>
+            </div>
+            <div class="settings-field">
+              <label for="settingsChatLayout" data-i18n="settings_label_chat_layout">Chat layout</label>
+              <select id="settingsChatLayout">
+                <option value="standard" data-i18n="settings_chat_layout_standard">Standard</option>
+                <option value="focus" data-i18n="settings_chat_layout_focus">Focus</option>
+              </select>
             </div>
             <div class="settings-field">
               <label id="composerControlsLabel" data-i18n="settings_label_composer_controls">Chat footer controls</label>
@@ -1762,7 +1786,7 @@
   <button class="workspace-panel-edge-toggle has-tooltip has-tooltip--left" id="btnWorkspacePanelEdgeToggle" type="button" onclick="toggleWorkspacePanel(true)" data-tooltip="Show workspace panel" aria-label="Show workspace panel" aria-expanded="false">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
   </button>
-  <aside class="rightpanel">
+  <aside class="rightpanel" id="workspaceFilesPanel">
     <div class="resize-handle" id="rightpanelResize"></div>
     <div class="panel-header">
       <div class="workspace-panel-title-group"><span id="workspacePanelHeading" class="workspace-panel-heading" title="Workspace">Workspace</span><span id="workspaceHiddenIndicator" class="workspace-hidden-indicator" data-i18n-title="workspace_hidden_files_visible_title" title="Hidden files are visible — click for options" hidden onclick="toggleWorkspacePrefsMenu(event)"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span data-i18n="workspace_hidden_files_visible">hidden visible</span></span></div>

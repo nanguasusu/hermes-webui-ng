@@ -1,4 +1,5 @@
 let _currentPanel = 'chat';
+let _chatLayoutNavigationScroll = null;
 let _renamingAppTitlebar = false;  // guard against re-entrant rename
 let _kanbanBoard = null;
 let _kanbanLatestEventId = 0;
@@ -426,6 +427,11 @@ async function switchPanel(name, opts = {}) {
   if (!opts.bypassSettingsGuard && !_beforePanelSwitch(nextPanel)) return false;
   if (prevPanel === 'chat' && nextPanel !== 'chat'
       && typeof _dismissAttachChoice === 'function') _dismissAttachChoice();
+  if (prevPanel === 'chat' && nextPanel === 'settings') {
+    _chatLayoutNavigationScroll = {
+      sessionId:S.session?.session_id, focus:_chatIsFocused(), scroll:_captureChatLayoutScroll(),
+    };
+  }
   if (prevPanel !== 'settings' && nextPanel === 'settings') _beginSettingsPanelSession();
   // Close any long-lived Kanban SSE stream when leaving the kanban panel
   // so we don't keep a stale connection open in the background.
@@ -462,6 +468,13 @@ async function switchPanel(name, opts = {}) {
     MAIN_VIEW_PANELS.forEach(p => {
       mainEl.classList.toggle('showing-' + p, nextPanel === p);
     });
+  }
+  if (nextPanel === 'chat' && _chatLayoutNavigationScroll) {
+    const previous=_chatLayoutNavigationScroll;
+    _chatLayoutNavigationScroll=null;
+    if(previous.focus!==_chatIsFocused() && previous.sessionId===S.session?.session_id){
+      _restoreMessageScrollSnapshotSameFrame(previous.scroll);
+    }
   }
   // Lazy-load panel data
   if (nextPanel === 'tasks') await loadCrons();
@@ -7701,7 +7714,7 @@ function closeProfileDropdown() {
   if(tbtn) tbtn.classList.remove('active');
 }
 document.addEventListener('click', e => {
-  if (!e.target.closest('#profileChipWrap') && !e.target.closest('#titlebarProfileBtn') && !e.target.closest('#profileDropdown')) closeProfileDropdown();
+  if (!e.target.closest('#profileChipWrap, #titlebarProfileBtn, #profileDropdown, #focusComposerProfileAction')) closeProfileDropdown();
 });
 window.addEventListener('resize',()=>{
   const dd=$('profileDropdown');
@@ -8832,7 +8845,7 @@ function _wireComposerControlChipDrag(chip,key){
 }
 
 function _composerControlVisibilityPayload(){
-  const payload={};
+  const payload={..._focusComposerVisibility};
   const defs=_composerControlDefsForSettings();
   const state=window._composerControlVisibility||{};
   defs.forEach(function(def){payload[def.key]=!!state[def.key];});
@@ -8840,8 +8853,9 @@ function _composerControlVisibilityPayload(){
 }
 
 function _toggleComposerControlChip(key){
-  if(!window._composerControlVisibility) window._composerControlVisibility={};
-  window._composerControlVisibility[key]=!window._composerControlVisibility[key];
+  const focusKey=_chatIsFocused()&&_focusComposerKeys[key];
+  if(focusKey)_focusComposerVisibility[focusKey]=!_focusComposerVisibility[focusKey];
+  else window._composerControlVisibility[key]=!window._composerControlVisibility[key];
   if(typeof _renderComposerControlChips==='function') _renderComposerControlChips();
   if(typeof _renderComposerSituationalControlChips==='function') _renderComposerSituationalControlChips();
   if(typeof _applyComposerFooterVisibilitySettings==='function') _applyComposerFooterVisibilitySettings();
@@ -8861,7 +8875,7 @@ function _renderComposerControlChips(){
   const container=$('composerControlsChips');
   if(!container) return;
   const defs=Array.isArray(window._COMPOSER_CONTROL_TOGGLE_DEFS)?window._COMPOSER_CONTROL_TOGGLE_DEFS:[];
-  const state=window._composerControlVisibility||{};
+  const state=_effectiveComposerControlVisibility();
   container.innerHTML='';
   _orderedComposerControlDefsForSettings(defs).forEach(function(def){
     const chip=document.createElement('button');
@@ -8882,9 +8896,10 @@ function _renderComposerSituationalControlChips(){
   const container=$('composerSituationalControlsChips');
   if(!container) return;
   const defs=Array.isArray(window._COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS)?window._COMPOSER_SITUATIONAL_CONTROL_TOGGLE_DEFS:[];
-  const state=window._composerControlVisibility||{};
+  const state=_effectiveComposerControlVisibility();
   container.innerHTML='';
   _orderedComposerControlDefsForSettings(defs).forEach(function(def){
+    if(_chatIsFocused()&&def.key==='hide_composer_mobile_config')return;
     const chip=document.createElement('button');
     chip.type='button';
     chip.className='tab-visibility-chip';
@@ -9468,6 +9483,7 @@ function _appearancePayloadFromUi(){
     theme: ($('settingsTheme')||{}).value || localStorage.getItem('hermes-theme') || 'dark',
     skin: ($('settingsSkin')||{}).value || localStorage.getItem('hermes-skin') || 'default',
     font_size: ($('settingsFontSize')||{}).value || localStorage.getItem('hermes-font-size') || 'default',
+    chat_layout: _chatIsFocused()?'focus':'standard',
     chat_activity_display_mode: chatActivityModeSel&&(chatActivityModeSel.value==='transparent_stream'||chatActivityModeSel.value==='hide_all_activity')
       ? chatActivityModeSel.value
       : 'compact_worklog',
@@ -10440,6 +10456,15 @@ async function loadSettingsPanel(){
         _scheduleAppearanceAutosave();
       };
     }
+    _hydrateChatLayout(settings);
+    const chatLayout=$('settingsChatLayout');
+    chatLayout.onchange=()=>{
+      _applyChatLayout(chatLayout.value);
+      _applyComposerFooterVisibilitySettings();
+      _renderComposerControlChips();
+      _renderComposerSituationalControlChips();
+      _scheduleAppearanceAutosave();
+    };
     _ensureComposerControlVisibilityState(settings);
     if(Array.isArray(settings.composer_control_order)){
       const composerOrder=_setComposerControlOrder(settings.composer_control_order);
@@ -13524,6 +13549,7 @@ function _applySavedSettingsUi(saved, body, opts){
   else if(typeof _applyBusyComposerPlaceholder==='function') _applyBusyComposerPlaceholder();
   if(typeof setLocale==='function') setLocale(language);
   if(typeof applyLocaleToDOM==='function') applyLocaleToDOM();
+  _hydrateChatLayout(saved||body);
   _ensureComposerControlVisibilityState(saved||body||{});
   const composerOrderSource=(saved&&Array.isArray(saved.composer_control_order))
     ? saved.composer_control_order
@@ -14211,6 +14237,7 @@ async function saveSettings(andClose){
   body.font_size=fontSize;
   body.session_jump_buttons=!!($('settingsSessionJumpButtons')||{}).checked;
   body.session_endless_scroll=!!($('settingsSessionEndlessScroll')||{}).checked;
+  body.chat_layout=_chatIsFocused()?'focus':'standard';
   body.chat_activity_display_mode=((($('settingsChatActivityDisplayMode')||{}).value==='transparent_stream')
     ||(($('settingsChatActivityDisplayMode')||{}).value==='hide_all_activity'))
     ? ($('settingsChatActivityDisplayMode')||{}).value

@@ -1,0 +1,218 @@
+"""Desktop and mobile proof for the opt-in Chat layout, using disposable state."""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_conversation_lifecycle import _free_port, _terminate_process, _wait_for_health
+from browser_generative_ui import CARD, FENCE, INTERACTIVE, import_session, run_stream
+
+ROOT = Path(__file__).resolve().parents[1]
+MESSAGE = (
+    "The draft lays out a measured improvement for day-to-day chat. "
+    "It groups related details and keeps the reading column easy to scan.\n\n"
+)
+CHAT = [
+    {"role": "user", "content": "Can you help me plan a small weekend project?"},
+    {"role": "assistant", "content": "# A simple plan\n\n" + MESSAGE * 24},
+    {"role": "user", "content": "Show me a tiny interactive example."},
+    {"role": "assistant", "content": "Here is an interactive example.\n\n" + FENCE + "ui-html\n" + INTERACTIVE + FENCE},
+]
+
+
+def _switch_to_appearance(page):
+    page.evaluate("async () => { await switchPanel('settings'); switchSettingsSection('appearance'); }")
+    page.wait_for_function("() => typeof document.querySelector('#settingsChatLayout').onchange === 'function'")
+    return page.locator("#settingsChatLayout")
+
+
+def _layout(page, value):
+    select = _switch_to_appearance(page)
+    with page.expect_response(lambda response: response.url.endswith("/api/settings") and response.request.method == "POST") as response:
+        select.select_option(value)
+    assert response.value.json()["chat_layout"] == value
+    page.evaluate("async () => await switchPanel('chat')")
+    expect(page.locator("html")).to_have_attribute("data-chat-layout", value)
+
+
+def _assert_aligned(page):
+    geometry = page.evaluate("""() => {
+      const col = document.querySelector('#msgInner');
+      const style = getComputedStyle(col);
+      const text = col.getBoundingClientRect();
+      const box = document.querySelector('.composer-box').getBoundingClientRect();
+      return {textLeft:text.left + parseFloat(style.paddingLeft),
+        textRight:text.right - parseFloat(style.paddingRight), boxLeft:box.left,
+        boxRight:box.right, boxWidth:box.width, docWidth:document.documentElement.scrollWidth,
+        viewport:innerWidth};
+    }""")
+    assert abs(geometry["textLeft"] - geometry["boxLeft"]) <= 17, geometry
+    assert abs(geometry["textRight"] - geometry["boxRight"]) <= 17, geometry
+    assert geometry["boxWidth"] <= 761 and geometry["docWidth"] <= geometry["viewport"] + 1, geometry
+
+
+def _snapshot(page, name):
+    if target := os.environ.get("HERMES_FOCUS_PROOF_DIR"):
+        Path(target).mkdir(exist_ok=True, parents=True)
+        page.screenshot(path=str(Path(target) / f"{name}.png"), animations="disabled")
+
+
+def _set_scroll(page, position):
+    page.locator("#messages").evaluate(
+        "(el, position) => { el.scrollTop = position === 'bottom' ? el.scrollHeight : position; }", position,
+    )
+
+
+def run(page, base, state):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(base, wait_until="domcontentloaded")
+    page.wait_for_function("() => document.documentElement.dataset.hermesUiHtml && !!window.smd")
+    sid = import_session(page, CHAT)
+    frame = page.frame_locator(f"{CARD} iframe")
+    expect(frame.locator("#count")).to_have_text("0")
+    page.evaluate("""() => {
+      document.documentElement.classList.remove('dark');
+      document.documentElement.dataset.skin='terracotta';
+    }""")
+    _set_scroll(page, "bottom")
+    _snapshot(page, "standard-desktop")
+    page.locator("#msg").fill("A draft survives layout changes")
+    page.wait_for_function("() => document.querySelector('#messages').scrollHeight > document.querySelector('#messages').clientHeight + 400")
+    _set_scroll(page, 140)
+    page.wait_for_function("""() => {
+      const m = document.querySelector('#messages');
+      return m.scrollTop > 80 && m.scrollHeight - m.scrollTop - m.clientHeight > 200;
+    }""")
+    before_scroll = page.locator("#messages").evaluate("el => el.scrollTop")
+    _layout(page, "focus")
+    after_scroll = page.locator("#messages").evaluate("el => el.scrollTop")
+    assert abs(after_scroll - before_scroll) < 70, (before_scroll, after_scroll)
+    expect(page.locator(".app-titlebar")).to_be_hidden()
+    expect(page.locator("#msg")).to_have_value("A draft survives layout changes")
+    for selector in ("#btnSavedPrompts", "#btnMic", "#btnVoiceMode", "#composerWorkspaceChip", "#profileChip"):
+        expect(page.locator(selector)).to_be_hidden()
+    for selector in ("#btnAttach", "#composerModelChip", "#composerMobileConfigBtn", "#btnSend"):
+        expect(page.locator(selector)).to_be_visible()
+    _assert_aligned(page)
+    _set_scroll(page, 0)
+    page.wait_for_function("() => !document.querySelector('.messages-shell').classList.contains('focus-chat-scrolled')")
+    _set_scroll(page, "bottom")
+    page.wait_for_function("() => document.querySelector('.messages-shell').classList.contains('focus-chat-scrolled')")
+    expect(frame.locator("#increment")).to_be_visible()
+    frame.locator("#increment").click()
+    expect(frame.locator("#count")).to_have_text("1")
+    _snapshot(page, "focus-desktop")
+
+    more = page.locator("#composerMobileConfigBtn")
+    menu = page.locator("#composerMobileConfigPanel")
+    more.focus()
+    page.keyboard.press("Enter")
+    expect(menu).to_be_visible()
+    expect(menu.locator("#focusComposerToolsetsAction")).to_be_visible()
+    expect(menu.locator("#composerMobileWorkspaceAction")).to_be_visible()
+    expect(menu.locator("#composerMobileModelAction")).to_be_hidden()
+    menu.locator("#focusComposerToolsetsAction").click()
+    expect(page.locator("#composerToolsetsDropdown")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(more).to_be_focused()
+    more.click()
+    menu.locator("#focusComposerWorkspacePanelAction").click()
+    expect(page.locator(".rightpanel")).to_be_visible()
+    page.wait_for_function("() => !document.querySelector('.layout').classList.contains('workspace-panel-collapsed')")
+    _assert_aligned(page)
+    page.evaluate("closeWorkspacePanel()")
+
+    page.locator(".focus-sidebar-toggle").click()
+    expect(page.locator(".layout")).to_have_class(re.compile(r"\bsidebar-collapsed\b"))
+    page.locator('.rail [data-panel="chat"]').click()
+    page.wait_for_function("() => !document.querySelector('.layout').classList.contains('sidebar-collapsed')")
+    for width in (1280, 390):
+        page.set_viewport_size({"width":width, "height":844})
+        _assert_aligned(page)
+    expect(page.locator(".app-titlebar-inner")).to_be_hidden()
+    expect(page.locator("#btnHamburger")).to_be_visible()
+    expect(page.locator("#btnTitlebarNewChat")).to_be_visible()
+    expect(page.locator("#composerModelChip")).to_be_hidden()
+    page.locator("#btnHamburger").click()
+    page.wait_for_function("() => document.querySelector('.sidebar').classList.contains('mobile-open')")
+    page.evaluate("dismissMobileSidebar()")
+    more.click()
+    expect(menu.locator("#composerMobileModelAction")).to_be_visible()
+    menu.locator("#focusComposerWorkspacePanelAction").click()
+    page.wait_for_function("() => document.querySelector('.rightpanel').classList.contains('mobile-open')")
+    page.evaluate("closeWorkspacePanel()")
+    _set_scroll(page, "bottom")
+    expect(frame.locator("#count")).to_have_text("1")
+    _snapshot(page, "focus-phone")
+    page.evaluate("document.documentElement.classList.add('dark')")
+    expect(frame.locator("html")).to_have_attribute("data-theme", "dark")
+    _assert_aligned(page)
+    _snapshot(page, "focus-phone-dark")
+
+    page.set_viewport_size({"width":1440, "height":850})
+    _switch_to_appearance(page)
+    chip = page.locator('[data-composer-control-key="hide_composer_saved_prompts"]')
+    expect(chip).to_have_attribute("aria-checked", "false")
+    with page.expect_response(lambda response: response.url.endswith("/api/settings") and response.request.method == "POST") as response:
+        chip.click()
+    prefs = response.value.json()
+    assert prefs["show_focus_composer_saved_prompts"] and not prefs["hide_composer_saved_prompts"]
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("html")).to_have_attribute("data-chat-layout", "focus")
+    expect(page.locator("#btnSavedPrompts")).to_be_visible()
+    page.evaluate("sid => loadSession(sid)", sid)
+    expect(frame.locator("#count")).to_have_text("0")
+    run_stream(page, state, "compact_worklog", "gui-compact")
+    _layout(page, "standard")
+    expect(page.locator(".app-titlebar")).to_be_visible()
+    page.evaluate("sid => loadSession(sid)", sid)
+    page.set_viewport_size({"width":390, "height":844})
+    _set_scroll(page, "bottom")
+    _snapshot(page, "standard-phone")
+    assert not errors, errors
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="hermes-focus-chat-") as directory:
+        state = Path(directory)
+        port = _free_port()
+        base = f"http://127.0.0.1:{port}"
+        env = {key: os.environ[key] for key in ("PATH", "LANG") if key in os.environ}
+        env.update({
+            "HOME":directory, "HERMES_HOME":directory, "HERMES_BASE_HOME":directory,
+            "HERMES_WEBUI_STATE_DIR":str(state / "webui"), "HERMES_WEBUI_AGENT_DIR":str(state / "agent"),
+            "HERMES_WEBUI_HOST":"127.0.0.1", "HERMES_WEBUI_PORT":str(port),
+            "HERMES_WEBUI_SKIP_ONBOARDING":"1", "HERMES_WEBUI_EXTENSION_DIR":str(ROOT / "extensions"),
+            "HERMES_WEBUI_EXTENSION_MANIFEST":"generative-ui/manifest.json",
+        })
+        (state / "agent").mkdir()
+        (state / "agent" / "run_agent.py").write_text('"""Isolated test stub."""\n')
+        with (state / "server.log").open("w+") as log:
+            proc = subprocess.Popen([sys.executable, str(Path(__file__).with_name("browser_generative_ui.py")), "--fixture", directory], cwd=ROOT, env=env,
+                                    stdout=log, stderr=subprocess.STDOUT)
+            try:
+                assert _wait_for_health(base, proc=proc)
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
+                    page = browser.new_page(viewport={"width":1600, "height":950}, reduced_motion="reduce")
+                    run(page, base, state)
+                    browser.close()
+            except Exception:
+                log.seek(0)
+                print(log.read()[-3000:], file=sys.stderr)
+                raise
+            finally:
+                _terminate_process(proc)
+    print("Focus chat browser checks passed")
+
+
+if __name__ == "__main__":
+    main()

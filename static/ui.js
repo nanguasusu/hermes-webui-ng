@@ -6392,7 +6392,8 @@ function _positionModelDropdown(){
   const footer=document.querySelector('.composer-footer');
   if(!dd||!footer) return;
   const panel=$('composerMobileConfigPanel');
-  const anchor=(panel&&panel.classList.contains('open')&&mobileAction)?mobileAction:(chip&&chip.offsetParent?chip:mobileAction);
+  const anchor=(panel&&panel.classList.contains('open')&&mobileAction&&mobileAction.offsetParent!==null)
+    ?mobileAction:(chip&&chip.offsetParent?chip:mobileAction);
   if(!anchor) return;
   const isPhone=typeof window.matchMedia==='function'&&window.matchMedia('(max-width:640px)').matches;
   if(isPhone){
@@ -8343,7 +8344,7 @@ function _positionReasoningDropdown(){
   const footer=document.querySelector('.composer-footer');
   if(!dd||!chip||!footer) return;
   const panel=$('composerMobileConfigPanel');
-  const anchor=(panel&&panel.classList.contains('open')&&mobileAction)?mobileAction:chip;
+  const anchor=(panel&&panel.classList.contains('open')&&mobileAction&&mobileAction.offsetParent!==null)?mobileAction:chip;
   const chipRect=anchor.getBoundingClientRect();
   const footerRect=footer.getBoundingClientRect();
   let left=chipRect.left-footerRect.left;
@@ -8422,6 +8423,7 @@ function _applyToolsetsChip(toolsets) {
     chip.classList.remove('has-custom');
     chip.title = t('session_toolsets') + ': ' + t('session_toolsets_profile_defaults');
   }
+  $('focusComposerToolsetsLabel').textContent=label.textContent;
 }
 
 function _syncToolsetsChip() {
@@ -8571,9 +8573,11 @@ function _populateToolsetsDropdown() {
   _renderToolsetsPresetSections({ state, input });
 }
 
+let _toolsetsDropdownTrigger=null;
+
 function _positionToolsetsDropdown() {
   const dd = $('composerToolsetsDropdown');
-  const chip = $('composerToolsetsChip');
+  const chip = _toolsetsDropdownTrigger;
   const footer = document.querySelector('.composer-footer');
   if (!dd || !chip || !footer) return;
   // Defense: if the chip has been hidden by responsive CSS (e.g. resize across
@@ -8588,9 +8592,9 @@ function _positionToolsetsDropdown() {
   dd.style.left = left + 'px';
 }
 
-function toggleToolsetsDropdown() {
+function toggleToolsetsDropdown(trigger=$('composerToolsetsChip')) {
   const dd = $('composerToolsetsDropdown');
-  const chip = $('composerToolsetsChip');
+  const chip = trigger;
   if (!dd || !chip) return;
   // Don't open when the chip itself is hidden by responsive CSS (#1431).
   // offsetParent === null catches display:none on the element or any ancestor.
@@ -8611,18 +8615,24 @@ function toggleToolsetsDropdown() {
       _renderToolsetsPresetSections({ state, input });
     }
   });
+  _toolsetsDropdownTrigger=chip;
   dd.classList.add('open');
   _positionToolsetsDropdown();
   chip.classList.add('active');
+  chip.setAttribute('aria-expanded','true');
   // Focus the input after a tick so the layout has settled
   setTimeout(() => { const inp = $('toolsetsInput'); if (inp) inp.focus(); }, 50);
 }
 
 function closeToolsetsDropdown() {
   const dd = $('composerToolsetsDropdown');
-  const chip = $('composerToolsetsChip');
+  const chip = _toolsetsDropdownTrigger;
   if (dd) dd.classList.remove('open');
-  if (chip) chip.classList.remove('active');
+  if (chip) {
+    chip.classList.remove('active');
+    chip.setAttribute('aria-expanded','false');
+  }
+  _toolsetsDropdownTrigger=null;
 }
 
 function _applySessionToolsets(toolsets) {
@@ -8663,7 +8673,7 @@ function _applySessionToolsets(toolsets) {
 // Click-outside handler for toolsets dropdown
 document.addEventListener('click', function(e) {
   if (
-    !e.target.closest('#composerToolsetsChip') &&
+    !e.target.closest('#composerToolsetsChip, #focusComposerToolsetsAction') &&
     !e.target.closest('#composerToolsetsDropdown')
   ) closeToolsetsDropdown();
   // Active profile defaults button
@@ -8718,8 +8728,6 @@ document.addEventListener('change', function(e) {
 window.addEventListener('resize', () => {
   const dd = $('composerToolsetsDropdown');
   if (!dd || !dd.classList.contains('open')) return;
-  const chip = $('composerToolsetsChip');
-  if (!chip || chip.offsetParent === null) { closeToolsetsDropdown(); return; }
   _positionToolsetsDropdown();
 });
 
@@ -8735,6 +8743,8 @@ function closeMobileComposerConfig(){
   if(panel) panel.classList.remove('open');
   _syncMobileComposerConfigButton(false);
   if(typeof closeWsDropdown==='function') closeWsDropdown();
+  if(_toolsetsDropdownTrigger===$('focusComposerToolsetsAction'))closeToolsetsDropdown();
+  if(_profileDropdownTrigger===$('focusComposerProfileAction'))closeProfileDropdown();
 }
 
 function openMobileComposerConfig(){
@@ -8745,6 +8755,9 @@ function openMobileComposerConfig(){
   closeModelDropdown();
   closeReasoningDropdown();
   if(typeof closeToolsetsDropdown==='function') closeToolsetsDropdown();
+  const profile=$('profileChipWrap');
+  $('focusComposerProfileAction').hidden=profile.hidden||profile.style.display==='none';
+  $('focusComposerProfileLabel').textContent=$('profileChipLabel').textContent;
   panel.classList.add('open');
   _syncMobileComposerConfigButton(true);
 }
@@ -8761,6 +8774,12 @@ function toggleMobileComposerConfig(){
     return;
   }
   openMobileComposerConfig();
+}
+
+function focusComposerConfigFromKeyboard(event){
+  if(!_chatIsFocused()||event.detail!==0)return;
+  const panel=$('composerMobileConfigPanel');
+  if(panel.classList.contains('open'))[...panel.querySelectorAll('button')].find(button=>button.offsetParent!==null)?.focus();
 }
 
 function openComposerContextMenu(e){
@@ -8783,7 +8802,7 @@ document.addEventListener('click',function(e){
     e.target.closest('#composerMobileConfigPanel') ||
     e.target.closest('#composerWsDropdown') ||
     e.target.closest('#composerModelDropdown') ||
-    e.target.closest('#composerReasoningDropdown')
+    e.target.closest('#composerReasoningDropdown, #profileDropdown, #composerToolsetsDropdown')
   ) return;
   closeMobileComposerConfig();
 });
@@ -8797,6 +8816,7 @@ document.addEventListener('keydown',function(e){
   if(typeof closeWsDropdown==='function') closeWsDropdown();
   closeModelDropdown();
   closeReasoningDropdown();
+  if(_chatIsFocused())$('composerMobileConfigBtn').focus();
 });
 
 // Close phone-mode composer state when the phone/desktop boundary (640px) is
@@ -9993,6 +10013,7 @@ function _setCtxCompressButton(btn,text){
 
 function _syncMobileCtxDisplay(state){
   const mobileConfigBtn=$('composerMobileConfigBtn');
+  const configLabel=_chatIsFocused()?t('focus_composer_more'):_MOBILE_CONFIG_BASE_LABEL;
   const row=$('composerMobileContextAction');
   const usageLine=$('composerMobileContextUsage');
   const tokensLine=$('composerMobileContextTokens');
@@ -10002,8 +10023,8 @@ function _syncMobileCtxDisplay(state){
   if(!state||!state.visible){
     if(row)row.style.display='none';
     if(mobileConfigBtn){
-      mobileConfigBtn.setAttribute('aria-label',_MOBILE_CONFIG_BASE_LABEL);
-      mobileConfigBtn.setAttribute('title',_MOBILE_CONFIG_BASE_LABEL);
+      mobileConfigBtn.setAttribute('aria-label',configLabel);
+      mobileConfigBtn.setAttribute('title',configLabel);
     }
     _setCtxCompressButton(compressBtn,'');
     // Reset context ring to 0% to clear any stale values from previous sessions
@@ -10029,8 +10050,8 @@ function _syncMobileCtxDisplay(state){
     );
   })(state.pct);
   if(mobileConfigBtn){
-    mobileConfigBtn.setAttribute('aria-label',`${_MOBILE_CONFIG_BASE_LABEL}; ${state.label}`);
-    mobileConfigBtn.setAttribute('title',`${_MOBILE_CONFIG_BASE_LABEL} \u00b7 ${state.label}`);
+    mobileConfigBtn.setAttribute('aria-label',`${configLabel}; ${state.label}`);
+    mobileConfigBtn.setAttribute('title',`${configLabel} \u00b7 ${state.label}`);
   }
   if(row){
     row.style.display='';

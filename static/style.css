@@ -7940,3 +7940,162 @@ html[data-conversation-outline="enabled"] #outlineToggleBtn:not([hidden]){displa
 /* Settings field highlight (mirrors msg-question-highlight / _highlightQuestionRow pattern) */
 .settings-field-highlight { animation: settings-field-pulse 1.6s ease-out; }
 @keyframes settings-field-pulse { 0% { box-shadow: 0 0 0 0 var(--focus-ring); } 35% { box-shadow: 0 0 0 4px var(--focus-ring); } 100% { box-shadow: 0 0 0 0 rgba(0, 0, 0, 0); } }
+
+/* Opt-in chat layout. Use the existing transcript, composer and side panels. */
+.focus-sidebar-toggle,
+.focus-composer-more-icon,
+.composer-mobile-config-action.focus-composer-action { display:none; }
+
+:root[data-chat-layout="focus"] {
+  --focus-chat-width:760px;
+  --focus-chat-gutter:20px;
+}
+:root[data-chat-layout="focus"] body:has(main.main:not([class*="showing-"])) .app-titlebar {
+  display:none;
+}
+:root[data-chat-layout="focus"] body:has(main.main:not([class*="showing-"])) .layout {
+  overflow-x:clip;
+}
+@media (min-width:901px) {
+  :root[data-chat-layout="focus"] #panelChat .focus-sidebar-toggle { display:inline-flex; }
+}
+
+:root[data-chat-layout="focus"] #mainChat .messages-shell {
+  --focus-chat-top:0px;
+  --focus-scroll-edge:var(--focus-chat-top);
+  padding-block-start:var(--focus-chat-top);
+}
+:root[data-chat-layout="focus"] #mainChat .messages-shell.chat-todos-visible {
+  --focus-scroll-edge:calc(var(--focus-chat-top) + var(--chat-todos-h,36px));
+}
+:root[data-chat-layout="focus"] #mainChat .messages-shell::after {
+  content:"";
+  position:absolute;
+  inset-inline:0;
+  top:var(--focus-scroll-edge);
+  height:28px;
+  z-index:6;
+  pointer-events:none;
+  opacity:0;
+  background:linear-gradient(to bottom,var(--bg),transparent);
+  transition:opacity .16s ease-out;
+}
+:root[data-chat-layout="focus"] #mainChat .messages-shell.focus-chat-scrolled::after { opacity:1; }
+@supports (backdrop-filter:blur(1px)) and (mask-image:linear-gradient(black,transparent)) {
+  :root[data-chat-layout="focus"] #mainChat .messages-shell::after {
+    background:color-mix(in srgb,var(--bg) 75%,transparent);
+    backdrop-filter:blur(5px);
+    mask-image:linear-gradient(to bottom,#000 8%,transparent);
+  }
+}
+:root[data-chat-layout="focus"] #mainChat .session-jump-btn--start {
+  top:calc(var(--focus-scroll-edge) + 7px);
+}
+:root[data-chat-layout="focus"] #mainChat .messages-inner {
+  box-sizing:border-box;
+  max-width:calc(var(--focus-chat-width) + 2 * var(--focus-chat-gutter));
+  padding-inline:max(var(--focus-chat-gutter),env(safe-area-inset-left,0px)) max(var(--focus-chat-gutter),env(safe-area-inset-right,0px));
+}
+:root[data-chat-layout="focus"] #mainChat .composer-wrap {
+  padding-inline:max(var(--focus-chat-gutter),env(safe-area-inset-left,0px)) max(var(--focus-chat-gutter),env(safe-area-inset-right,0px)) !important;
+  background:var(--main-bg,var(--bg));
+}
+:root[data-chat-layout="focus"] #mainChat .composer-box {
+  width:100%;
+  max-width:var(--focus-chat-width);
+  border-radius:18px;
+  border-color:var(--border);
+  box-shadow:0 3px 14px color-mix(in srgb,var(--text) 6%,transparent);
+}
+:root[data-chat-layout="focus"] #mainChat .composer-box:focus-within,
+:root[data-chat-layout="focus"] #mainChat .composer-wrap.drag-over .composer-box {
+  border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--accent-bg);
+}
+:root[data-chat-layout="focus"] #mainChat .empty-state {
+  background:transparent;
+  padding:24px;
+}
+:root[data-chat-layout="focus"] #mainChat .empty-logo { margin-bottom:0; }
+:root[data-chat-layout="focus"] #mainChat .empty-logo::before { width:80px;height:80px;opacity:.45; }
+:root[data-chat-layout="focus"] #mainChat .empty-logo svg { width:40px;height:40px; }
+:root[data-chat-layout="focus"] #mainChat .suggestion-grid {
+  gap:5px;
+  margin-top:4px;
+}
+:root[data-chat-layout="focus"] #mainChat .suggestion {
+  padding:8px 11px;
+  background:transparent;
+  border-color:var(--border-subtle,var(--border));
+}
+
+:root[data-chat-layout="focus"] #mainChat .composer-footer :is(
+  #profileChipWrap,.composer-ws-wrap,.composer-toolsets-wrap,.provider-quota-chip,
+  .composer-divider,.ctx-indicator-wrap,#composerMobileCtxRing
+) { display:none !important; }
+:root[data-chat-layout="focus"] #mainChat #composerMobileConfigBtn {
+  display:inline-flex !important;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 auto;
+}
+:root[data-chat-layout="focus"] #mainChat .focus-composer-more-icon { display:block; }
+:root[data-chat-layout="focus"] #mainChat .composer-mobile-config-panel.open {
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  width:min(280px,calc(100% - 16px));
+  right:auto;
+  gap:2px;
+}
+:root[data-chat-layout="focus"] #mainChat .composer-mobile-config-action:not([hidden]) {
+  flex:0 0 auto;
+  background:transparent;
+}
+:root[data-chat-layout="focus"] #mainChat .composer-mobile-config-action:hover {
+  background:var(--hover-bg);
+}
+:root[data-chat-layout="focus"] #mainChat .composer-mobile-config-action .composer-mobile-config-kicker { display:block; }
+:root[data-chat-layout="focus"] #mainChat .composer-mobile-config-action.focus-composer-action:not([hidden]) { display:inline-flex; }
+:root[data-chat-layout="focus"] #mainChat .composer-footer:not(.cf-burger) :is(
+  #composerMobileModelAction,#composerMobileReasoningAction
+) { display:none; }
+:root[data-chat-layout="focus"] #mainChat .composer-footer.cf-icons #btnSavedPrompts:not(.composer-control-hidden) {
+  display:inline-flex !important;
+}
+@container composer-footer (max-width:480px) {
+  :root[data-chat-layout="focus"] #mainChat .composer-left > :is(.composer-model-wrap,.composer-reasoning-wrap) {
+    display:none !important;
+  }
+  :root[data-chat-layout="focus"] #mainChat .composer-footer:not(.cf-burger) #composerMobileModelAction { display:inline-flex; }
+  :root[data-chat-layout="focus"] #mainChat .composer-footer:not(.cf-burger) #composerMobileReasoningAction { display:inline-flex; }
+}
+
+@media (max-width:900px) {
+  :root[data-chat-layout="focus"] body:has(main.main:not([class*="showing-"])) .app-titlebar {
+    display:flex;
+    position:absolute;
+    inset-inline:0;
+    top:0;
+    height:calc(44px + var(--app-titlebar-safe-top));
+    box-sizing:border-box;
+    background:var(--main-bg,var(--bg));
+    border:0;
+    pointer-events:none;
+    justify-content:space-between;
+  }
+  :root[data-chat-layout="focus"] body:has(main.main:not([class*="showing-"])) .app-titlebar :is(
+    .app-titlebar-inner,.app-titlebar-profile,.app-titlebar-reload,.app-titlebar-spacer
+  ) { display:none !important; }
+  :root[data-chat-layout="focus"] body:has(main.main:not([class*="showing-"])) .app-titlebar :is(
+    .app-titlebar-hamburger,.app-titlebar-new-chat
+  ) { display:inline-flex;pointer-events:auto; }
+  :root[data-chat-layout="focus"] #mainChat .messages-shell { --focus-chat-top:calc(44px + var(--app-titlebar-safe-top)); }
+}
+@media (max-width:640px) {
+  :root[data-chat-layout="focus"] { --focus-chat-gutter:12px; }
+  :root[data-chat-layout="focus"] #mainChat .composer-box { border-radius:14px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  :root[data-chat-layout="focus"] #mainChat .messages-shell::after { transition:none; }
+}
