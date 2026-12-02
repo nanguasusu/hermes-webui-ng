@@ -9480,6 +9480,24 @@ if(typeof window!=='undefined'){
       _scheduleMessageJumpScrollReconcile(_messageJumpScrollOwner.generation);
       return;
     }
+    // Wheel/touch input over an inline iframe does not bubble to this document,
+    // even when the browser chains the scroll to the transcript. Movement
+    // above both the recorded tail and the current scroll limit takes over
+    // immediately. A resize alone can push the limit up or down as the reply
+    // settles, but cannot explain movement past both positions.
+    const top=el.scrollTop;
+    if(_scrollPinned&&_lastScrollTop!==null&&top<_lastScrollTop-2
+      &&_lastMessageScrollHeight!==null&&_lastMessageClientHeight!==null
+      &&Math.abs(_lastMessageScrollHeight-_lastMessageClientHeight-_lastScrollTop)<=1
+      &&top<el.scrollHeight-el.clientHeight-2){
+      _cancelBottomSettle();
+      _messageScrollInputGeneration++;
+      _nearBottomCount=0;
+      _scrollPinned=false;
+      _messageUserUnpinned=true;
+      _lastScrollTop=top;_lastMessageClientHeight=el.clientHeight;
+      _lastMessageScrollHeight=el.scrollHeight;
+    }
     if(_freshProgrammaticScrollActive()) return;
     _scheduleMessageVirtualizedRender();
     _markMessageVirtualScrollActive();
@@ -10256,6 +10274,7 @@ function _setMessageScrollToBottom(){
   _programmaticScroll=true;_programmaticScrollSetAt=performance.now();
   el.scrollTop=el.scrollHeight;
   _lastScrollTop=el.scrollTop;_lastMessageClientHeight=el.clientHeight;
+  _lastMessageScrollHeight=el.scrollHeight;
   _nearBottomCount=2;
   _scrollPinned=true;
   requestAnimationFrame(()=>{
@@ -10271,6 +10290,7 @@ function _setMessageScrollToBottom(){
     }
     el.scrollTop=el.scrollHeight;
     _lastScrollTop=el.scrollTop;_lastMessageClientHeight=el.clientHeight;
+    _lastMessageScrollHeight=el.scrollHeight;
     _nearBottomCount=2;
     _scrollPinned=true;
     _deferClearProgrammaticScroll();
@@ -10416,6 +10436,7 @@ function _settleFinalScroll(token){
   _programmaticScroll=true;_programmaticScrollSetAt=performance.now();
   el.scrollTop=el.scrollHeight;
   _lastScrollTop=el.scrollTop;_lastMessageClientHeight=el.clientHeight;
+  _lastMessageScrollHeight=el.scrollHeight;
   _nearBottomCount=2;
   _scrollPinned=true;
   _deferClearProgrammaticScroll();
@@ -21716,6 +21737,7 @@ function _restorePinnedMessageScrollSnapshot(snapshot){
   el.scrollTop=Math.max(0,Math.min(target,maxTop));
   // Sync _lastScrollTop after programmatic restore so sticky-unpin does not false-trigger (#1731).
   _lastScrollTop=el.scrollTop;_lastMessageClientHeight=el.clientHeight;
+  _lastMessageScrollHeight=el.scrollHeight;
   _messageUserUnpinned=false;
   _scrollPinned=true;
   _nearBottomCount=2;
@@ -22273,6 +22295,7 @@ function _reanchorPinnedTailAfterRender(wasNearTail){
     _programmaticScroll=true;_programmaticScrollSetAt=performance.now();
     el.scrollTop=settledMax;
     _lastScrollTop=el.scrollTop;_lastMessageClientHeight=el.clientHeight;
+    _lastMessageScrollHeight=el.scrollHeight;
     _nearBottomCount=2;
     _scrollPinned=true;
   }

@@ -97,7 +97,10 @@ def fixture_server(directory: Path) -> None:
                 self.end_headers()
                 return
             stream = parse_qs(parsed.query).get("stream_id", [""])[0]
-            fixture_streams = {"gui-compact", "gui-transparent", "gui-final-only"}
+            fixture_streams = {
+                "gui-compact", "gui-transparent", "gui-final-only",
+                "gui-scroll-settle-desktop", "gui-scroll-settle-mobile",
+            }
             if parsed.path != "/api/chat/stream" or stream not in fixture_streams:
                 return super().do_GET()
             self.send_response(200)

@@ -84,6 +84,12 @@ The contract that closes that race:
    time. If the reader provided input between capture and frame, the restore
    abandons the stale snapshot instead of writing it — real input outranks the
    captured tail position.
+6. **Scroll chained from an inline iframe can release the tail.** The iframe's
+   wheel or touch event stays inside its document. If the transcript itself
+   moves up from its recorded bottom beyond what a resize clamp would cause,
+   release the pin and cancel pending settle writes immediately, even during
+   the post-render guard. This advances scroll ownership without capturing a
+   tail for re-pinning.
 
 The companion recovery rule: while pinned, a rebuild restore targets the
 POST-rebuild tail exactly (the pre-rebuild gap is stale once content grew), so
@@ -129,5 +135,9 @@ Desktop, narrow/mobile width, and long streaming content per the UI/UX guide:
    scrolled to its bottom edge during a fast stream: the gesture chains to the
    transcript, so arriving at the tail you were aiming at still re-pins. Wheel
    UP over that same bottom-pinned pane (consumed by the pane) must not.
+7. Let a tall inline preview finish streaming, then wheel up over the preview.
+   The transcript scrolls up and stays there through the final resize retries.
+   `python tests/browser_focus_chat.py` exercises this at desktop and narrow
+   widths with a real SSE connection and a sandboxed preview.
 
 Regression suites: run the files listed at the top with `./scripts/test.sh`.

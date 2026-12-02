@@ -286,6 +286,55 @@ def run_fresh_chat(page, base, state):
     _assert_fresh_chat_centered(page)
 
 
+def run_scroll_settle(page, base, state, device):
+    opening = {"role": "user", "content": "Show a tall interactive preview."}
+    answer = f'{FENCE}ui-html\n<div style="height:2400px">Tall scroll fixture</div>\n{FENCE}\n'
+    stream = f"gui-scroll-settle-{device}"
+    page.goto(base, wait_until="domcontentloaded")
+    page.wait_for_function("() => S._bootReady && document.documentElement.dataset.hermesUiHtml")
+    sid = import_session(page, [opening])
+    page.evaluate("""([sid, stream]) => {
+      S.busy = true;
+      S.activeStreamId = stream;
+      attachLiveStream(sid, stream);
+    }""", [sid, stream])
+    deliver(state, stream, 0, "token", {"text": answer})
+    frame = page.locator(f"{CARD} iframe")
+    pane = page.locator("#messages")
+    expect(frame).to_be_visible()
+    assert frame.bounding_box()["height"] >= 2400
+    page.wait_for_function("""() => {
+      const el = document.getElementById('messages');
+      return el.scrollHeight - el.clientHeight > 1600 && _messageBottomDistance() <= 1;
+    }""")
+    box = pane.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.evaluate("""() => {
+      const el = document.getElementById('messages');
+      window.settleScrollSamples = [];
+      el.addEventListener('scroll', () => {
+        if (!S.busy) settleScrollSamples.push(_messageBottomDistance());
+      });
+    }""")
+    deliver(state, stream, 1, "done", {"session": {
+        "session_id": sid, "title": opening["content"],
+        "messages": [opening, {"role": "assistant", "content": answer}],
+    }})
+    page.wait_for_function("() => !S.busy && !S.activeStreamId && _messageBottomDistance() <= 1")
+    assert page.evaluate("([x, y]) => document.elementFromPoint(x, y) instanceof HTMLIFrameElement", [x, y])
+    page.mouse.wheel(0, -180)
+    page.wait_for_timeout(2150)  # Includes the last possible bottom-settle retry.
+    observed = page.evaluate("() => ({gap: _messageBottomDistance(), samples: settleScrollSamples})")
+    assert observed["gap"] > 100, observed
+    samples = observed["samples"]
+    first_away = next(i for i, gap in enumerate(samples) if gap > 100)
+    assert min(samples[first_away:]) > 100, observed
+    page.locator("#scrollToBottomBtn").click()
+    page.wait_for_function("() => _messageBottomDistance() <= 1")
+    print(f"Post-SSE scroll stays above the bottom ({device}): {observed}")
+
+
 def run(page, base, state):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -427,6 +476,10 @@ def main():
                     run_fresh_chat(fresh_page, base, state)
                     initial_page = browser.new_page(viewport={"width":1440, "height":900}, service_workers="block")
                     run_first_paint(initial_page, base)
+                    for device, width in (("desktop", 1440), ("mobile", 390)):
+                        scrolling_page = browser.new_page(viewport={"width": width, "height": 844}, service_workers="block")
+                        run_scroll_settle(scrolling_page, base, state, device)
+                        scrolling_page.close()
                     browser.close()
             except Exception:
                 log.seek(0)
