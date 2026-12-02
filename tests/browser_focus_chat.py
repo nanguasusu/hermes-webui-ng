@@ -11,7 +11,7 @@ import tempfile
 from playwright.sync_api import expect, sync_playwright
 
 from browser_conversation_lifecycle import _free_port, _terminate_process, _wait_for_health
-from browser_generative_ui import CARD, FENCE, INTERACTIVE, import_session, run_stream
+from browser_generative_ui import CARD, FENCE, INTERACTIVE, deliver, import_session, run_stream
 
 ROOT = Path(__file__).resolve().parents[1]
 MESSAGE = (
@@ -86,6 +86,96 @@ def _set_scroll(page, position):
     page.locator("#messages").evaluate(
         "(el, position) => { el.scrollTop = position === 'bottom' ? el.scrollHeight : position; }", position,
     )
+
+
+def _fresh_chat_geometry(page):
+    return page.evaluate("""() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const pane = rect('#mainChat');
+      const heading = rect('#emptyState h2');
+      const editor = rect('.composer-box');
+      return {
+        headingTop: heading.top - pane.top,
+        gap: editor.top - heading.bottom,
+        editorBottom: editor.bottom - pane.top,
+        paneHeight: pane.height,
+        fits: editor.left >= pane.left && editor.right <= pane.right,
+        scrollFade: getComputedStyle(document.querySelector('#mainChat .messages-shell'),'::after').display,
+      };
+    }""")
+
+
+def _assert_fresh_chat_centered(page):
+    geometry = _fresh_chat_geometry(page)
+    assert 0 < geometry["gap"] < 42, geometry
+    assert geometry["scrollFade"] == "none", geometry
+    center = (geometry["headingTop"] + geometry["editorBottom"]) / 2
+    assert abs(center - geometry["paneHeight"] / 2) < 70 and geometry["fits"], geometry
+
+
+def run_fresh_chat(page, base, state):
+    page.goto(base, wait_until="domcontentloaded")
+    page.wait_for_function("() => typeof S !== 'undefined' && S._bootReady")
+    page.evaluate("""async () => {
+      const saved = await api('/api/settings', {method:'POST',
+        body: JSON.stringify({hide_empty_state_suggestions:true, theme:'light', skin:'terracotta'})});
+      window._hideEmptyStateSuggestions = saved.hide_empty_state_suggestions;
+      applyEmptyStateSuggestionPref();
+      document.documentElement.classList.remove('dark');
+      document.documentElement.dataset.skin = saved.skin;
+    }""")
+    _layout(page, "focus")
+    expect(page.locator("#emptyState h2")).to_be_visible()
+    _snapshot(page, "new-chat-desktop")
+    _assert_fresh_chat_centered(page)
+
+    page.set_viewport_size({"width":390, "height":844})
+    _assert_fresh_chat_centered(page)
+    _snapshot(page, "new-chat-phone")
+    page.evaluate("document.documentElement.classList.add('dark')")
+    _snapshot(page, "new-chat-phone-dark")
+
+    page.set_viewport_size({"width":390, "height":405})
+    short = _fresh_chat_geometry(page)
+    assert 0 <= short["paneHeight"] - short["editorBottom"] < 25 and short["fits"], short
+    page.set_viewport_size({"width":1440, "height":850})
+    page.evaluate("window._hideEmptyStatePanel = true; applyEmptyStatePanelPref();")
+    expect(page.locator("#emptyState")).to_be_hidden()
+    hidden = _fresh_chat_geometry(page)
+    assert 0 <= hidden["paneHeight"] - hidden["editorBottom"] < 25, hidden
+    page.evaluate("window._hideEmptyStatePanel = false; applyEmptyStatePanelPref();")
+    _assert_fresh_chat_centered(page)
+
+    opening = "Testing a first message"
+    answer = "A reply in the conversation."
+    stream = "gui-final-only"
+
+    def start(route):
+        body = route.request.post_data_json
+        assert body["message"] == opening
+        sid = body["session_id"]
+        deliver(state, stream, 0, "token", {"text": answer})
+        deliver(state, stream, 1, "done", {"session": {
+            "session_id": sid, "title": opening,
+            "messages": [{"role":"user", "content":opening}, {"role":"assistant", "content":answer}],
+        }})
+        route.fulfill(json={"stream_id": stream, "session_id": sid})
+
+    page.route("**/api/chat/start", start)
+    editor = page.locator("#msg")
+    original_editor = editor.element_handle()
+    editor.fill(opening)
+    _assert_fresh_chat_centered(page)
+    page.locator("#btnSend").click()
+    expect(page.get_by_text(answer, exact=True)).to_be_visible()
+    expect(page.locator("#emptyState")).to_be_hidden()
+    docked = _fresh_chat_geometry(page)
+    assert 0 <= docked["paneHeight"] - docked["editorBottom"] < 25 and docked["fits"], docked
+    assert original_editor.evaluate("el => el === document.getElementById('msg')")
+    _snapshot(page, "new-chat-after-send")
+    page.locator("#btnNewChat").click()
+    expect(page.locator("#emptyState h2")).to_be_visible()
+    _assert_fresh_chat_centered(page)
 
 
 def run(page, base, state):
@@ -225,6 +315,8 @@ def main():
                     browser = pw.chromium.launch(args=["--no-sandbox", "--disable-dev-shm-usage"])
                     page = browser.new_page(viewport={"width":1600, "height":950}, reduced_motion="reduce")
                     run(page, base, state)
+                    fresh_page = browser.new_page(viewport={"width":1600, "height":950}, reduced_motion="reduce")
+                    run_fresh_chat(fresh_page, base, state)
                     browser.close()
             except Exception:
                 log.seek(0)

@@ -195,6 +195,10 @@ reasoning. Saved prompts, microphone, and voice mode have independent visibility
 in Focus and can be restored in the existing chat footer settings. Standard
 keeps its own visibility choices.
 
+With the welcome panel enabled, a new Focus chat centers the greeting and
+composer together. The same composer returns to the bottom as soon as the
+conversation has content. Short viewports keep the composer docked.
+
 The chat sidebar starts with WebUI sessions. **Settings → Preferences → Show
 non-WebUI sessions** enables the WebUI/CLI tabs. The project filter and creation
 row is available under **Settings → Appearance → Show project filters in the

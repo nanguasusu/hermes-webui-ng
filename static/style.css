@@ -8159,6 +8159,46 @@ html[data-conversation-outline="enabled"] #outlineToggleBtn:not([hidden]){displa
   :root[data-chat-layout="focus"] { --focus-chat-gutter:12px; }
   :root[data-chat-layout="focus"] #mainChat .composer-box { border-radius:14px; }
 }
+@media (min-height:480px) {
+  /* The transcript also holds session-loading and error rows. Only the
+     empty transcript can bring the existing composer into the welcome area. */
+  :root[data-chat-layout="focus"] #mainChat:has(#emptyState:not(.no-welcome) + #msgInner:empty) > .messages-shell {
+    flex:0 1 auto;
+    margin-block-start:auto;
+    padding-block-start:0;
+  }
+  :root[data-chat-layout="focus"] #mainChat:has(#emptyState:not(.no-welcome) + #msgInner:empty) > .composer-wrap {
+    margin-block-end:auto;
+    background:transparent !important;
+    border-block-start:0;
+  }
+  :root[data-chat-layout="focus"] #mainChat:has(#emptyState:not(.no-welcome) + #msgInner:empty) > .composer-wrap::before,
+  :root[data-chat-layout="focus"] #mainChat:has(#emptyState:not(.no-welcome) + #msgInner:empty) > .messages-shell::after {
+    display:none;
+  }
+  :root[data-chat-layout="focus"] #emptyState:not(.no-welcome):has(+ #msgInner:empty) {
+    display:grid;
+    grid-template-columns:32px minmax(0,max-content);
+    justify-content:center;
+    gap:8px 12px;
+    padding:8px 16px;
+  }
+  :root[data-chat-layout="focus"] #emptyState:has(+ #msgInner:empty) .empty-logo svg {
+    width:32px;
+    height:32px;
+  }
+  :root[data-chat-layout="focus"] #emptyState:has(+ #msgInner:empty) h2 {
+    font-size:clamp(20px,3vw,26px);
+  }
+  :root[data-chat-layout="focus"] #emptyState:has(+ #msgInner:empty) p,
+  :root[data-chat-layout="focus"] #emptyState:not(.no-welcome) + #msgInner:empty {
+    display:none;
+  }
+  :root[data-chat-layout="focus"] #emptyState:has(+ #msgInner:empty) .suggestion-grid {
+    grid-column:1 / -1;
+    justify-self:center;
+  }
+}
 @media (prefers-reduced-motion:reduce) {
   :root[data-chat-layout="focus"] #mainChat .messages-shell::after { transition:none; }
 }
