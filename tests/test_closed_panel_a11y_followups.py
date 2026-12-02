@@ -169,7 +169,9 @@ def test_closed_sidebar_slide_animation_is_not_cut_short():
     after the 250ms slide-out, so the sidebar is still visible while it slides."""
     # Anchor on the compact-band rule itself rather than splitting the stylesheet
     # into media-query segments, which breaks as soon as another query follows.
-    anchor = ".sidebar{position:fixed;left:0;top:0;bottom:0;width:100vw"
+    # Width-agnostic: the phone drawer's width changes with the design, the
+    # animation contract below is what this test pins.
+    anchor = ".sidebar{position:fixed;left:0;top:0;bottom:0;width:"
     start = STYLE_CSS.find(anchor)
     assert start != -1, "the compact sidebar rule is missing from style.css"
     sidebar_rule = STYLE_CSS[start : STYLE_CSS.index("}", start)]

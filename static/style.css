@@ -3377,7 +3377,7 @@
     .layout{overflow-x:clip;}
     /* Viewport-phone rules handle app chrome and touch sizing; they intentionally
        overlap the container compact rules for actual phones. */
-    /* ── Sidebar: slide-in overlay instead of hidden ── */
+    /* ── Sidebar: ChatGPT-style slide-in drawer ── */
     /* Closed = inert (#7713 follow-up, same treatment as the compact workspace
        drawer in #7866): the sidebar parks off-screen via translateX(-100%)
        but stays laid out so the slide can animate, which leaves every control
@@ -3391,12 +3391,24 @@
        Both leave the transform transition running — unlike display:none.
        pointer-events:none stops the parked panel swallowing clicks aimed at
        the chat underneath it. */
-    .sidebar{position:fixed;left:0;top:0;bottom:0;width:100vw;max-width:none;z-index:200;box-sizing:border-box;
+    /* Width: a drawer, not a session page. min(86vw,360px) keeps a slice of the
+       conversation visible behind the scrim (the ChatGPT pattern the owner asked
+       for) while still leaving ~300px for the session list beside the 52px rail.
+       Old behaviour was 100vw full-screen with no backdrop at all. */
+    .sidebar{position:fixed;left:0;top:0;bottom:0;width:min(86vw,360px);max-width:none;z-index:200;box-sizing:border-box;
       transform:translateX(-100%);
-      transition:transform .25s ease,visibility 0s linear .25s;
+      transition:transform .25s ease,box-shadow .25s ease,visibility 0s linear .25s;
       visibility:hidden;pointer-events:none;
+      box-shadow:0 0 0 rgba(0,0,0,0);
       will-change:transform;}
-    .sidebar.mobile-open{transform:translateX(0);visibility:visible;pointer-events:auto;transition:transform .25s ease,visibility 0s linear 0s;}
+    .sidebar.mobile-open{transform:translateX(0);visibility:visible;pointer-events:auto;
+      box-shadow:10px 0 30px rgba(0,0,0,.28);
+      transition:transform .25s ease,box-shadow .25s ease,visibility 0s linear 0s;}
+    /* Several skins (graphite/codex/geist/…) pin `box-shadow:none!important` on
+       .sidebar, which would flatten the drawer's edge. Re-assert it with
+       matching class-level specificity (later in the sheet wins) so the panel
+       still reads as floating over the dimmed chat. */
+    :root .sidebar.mobile-open{box-shadow:10px 0 30px rgba(0,0,0,.28)!important;}
     .sidebar .resize-handle{display:none;}
     /* Hamburger button (in app titlebar on mobile) */
     .app-titlebar{height:52px;justify-content:space-between;}
@@ -3421,10 +3433,15 @@
     .system-health-metrics{grid-template-columns:1fr;gap:8px;}
     .system-health-label{font-size:10px;gap:4px;}
     .system-health-bar{height:4px;}
-    /* Overlay backdrop */
-    .mobile-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);
-      z-index:199;-webkit-tap-highlight-color:transparent;}
-    .mobile-overlay.visible{display:none;}
+    /* Scrim backdrop: dims the conversation behind the drawer and swallows the
+       tap that dismisses it. Driven by :has() so every open path (hamburger,
+       left-edge swipe, a rail click that switches panels in panels.js) gets the
+       dim without each path remembering to toggle a class. Closed state is
+       pointer-events:none so the invisible layer never eats chat taps. */
+    .mobile-overlay{display:block;position:fixed;inset:0;background:rgba(0,0,0,.42);
+      z-index:199;-webkit-tap-highlight-color:transparent;
+      opacity:0;pointer-events:none;transition:opacity .25s ease;}
+    body:has(.sidebar.mobile-open) .mobile-overlay{opacity:1;pointer-events:auto;}
     /* Keep edge guard aligned with the mobile titlebar's effective 52px height.
        If this rule or app-titlebar sizing changes, update both together to
        avoid accidental sidebar swipe collisions. */

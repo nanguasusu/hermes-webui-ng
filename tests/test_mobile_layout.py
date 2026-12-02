@@ -1182,15 +1182,34 @@ def test_composer_compact_switch_is_not_viewport_only():
     assert media_900 == "", \
         "Composer compact breakpoint should use container queries, not viewport media at 900px"
 
-def test_mobile_overlay_present():
-    """Legacy mobile overlay stays hidden because the phone sidebar is full-screen."""
+def test_mobile_overlay_dims_the_chat_behind_the_drawer():
+    """Phone sidebar is a partial-width drawer, so it needs a scrim.
+
+    The scrim is laid out on phones and opacity-animated: visible + clickable
+    only while the drawer is open (`body:has(.sidebar.mobile-open)`), and
+    pointer-events:none when closed so the invisible layer never steals a chat
+    tap. It replaced the old legacy overlay that was deliberately display:none
+    while the sidebar was full-screen."""
     assert 'id="mobileOverlay"' in HTML, \
         "#mobileOverlay element missing from index.html"
     assert "mobile-overlay" in CSS, \
         ".mobile-overlay CSS rule missing from style.css"
     mobile_css = "\n".join(_max_width_media_blocks(640))
-    assert re.search(r'\.mobile-overlay\.visible\{[^}]*display:\s*none', mobile_css), (
-        "Full-screen mobile sidebar must not dim the PWA status/safe-area with a backdrop"
+    base = _declarations(_rule_body(mobile_css, ".mobile-overlay"))
+    assert base.get("display") == "block", (
+        "the phone scrim must stay laid out so its opacity can animate"
+    )
+    assert base.get("opacity") == "0", "closed scrim must be fully transparent"
+    assert base.get("pointer-events") == "none", (
+        "closed scrim must not swallow chat taps"
+    )
+    assert base.get("z-index") == "199", "scrim sits just below the drawer"
+    open_rule = _declarations(
+        _rule_body(mobile_css, "body:has(.sidebar.mobile-open) .mobile-overlay")
+    )
+    assert open_rule.get("opacity") == "1", "open drawer must dim the chat"
+    assert open_rule.get("pointer-events") == "auto", (
+        "open scrim must be tappable so tapping outside dismisses the drawer"
     )
 
 
@@ -1237,8 +1256,9 @@ def test_mobile_keeps_panel_navigation_available():
         "Phone panel navigation must remain available in the hamburger drawer"
 
 
-def test_mobile_sidebar_opens_as_full_screen_surface_with_panel_rail():
-    """Phone sidebar should open full-screen while keeping the panel rail visible."""
+def test_mobile_sidebar_opens_as_partial_width_drawer_with_panel_rail():
+    """Phone sidebar should open as a ChatGPT-style drawer over the chat
+    (partial width + dimmed backdrop) while keeping the panel rail visible."""
     mobile_css = "\n".join(_max_width_media_blocks(640))
     assert re.search(r'\.app-titlebar-hamburger,\s*\.app-titlebar-spacer\{[^}]*display:\s*flex', mobile_css), (
         "Phone titlebar hamburger must stay visible"
@@ -1251,8 +1271,9 @@ def test_mobile_sidebar_opens_as_full_screen_surface_with_panel_rail():
     assert sidebar_rule.get("left") == "0", (
         "Mobile sidebar should stay at left:0 and move with transform"
     )
-    assert sidebar_rule.get("width") == "100vw", (
-        "Mobile sidebar should fill the viewport like a session page"
+    assert sidebar_rule.get("width") == "min(86vw,360px)", (
+        "Mobile sidebar is a drawer, not a full-screen session page: it must leave "
+        "a slice of the conversation visible behind the scrim"
     )
     assert sidebar_rule.get("max-width") == "none", (
         "Mobile sidebar must not retain desktop/drawer max width"
@@ -1267,10 +1288,13 @@ def test_mobile_sidebar_opens_as_full_screen_surface_with_panel_rail():
         "Mobile sidebar should promote the transform layer before opening"
     )
     assert sidebar_open_rule.get("transform") == "translateX(0)", (
-        "Open mobile sidebar should slide the full session page into view"
+        "Open mobile sidebar should slide the drawer into view"
+    )
+    assert "rgba(0,0,0,.28)" in (sidebar_open_rule.get("box-shadow") or ""), (
+        "Open drawer needs a right-edge shadow to read as a floating drawer"
     )
     assert not re.search(r'\.sidebar\s+\.sidebar-nav\{[^}]*display:\s*none', mobile_css), (
-        "Full-screen mobile sidebar should keep the panel rail visible"
+        "Mobile drawer should keep the panel rail visible"
     )
     assert re.search(r'\.sidebar-nav\{[^}]*position:\s*absolute', mobile_css), (
         "Phone drawer panel tabs should be laid out as an internal side strip"
