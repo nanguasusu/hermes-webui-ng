@@ -100,8 +100,10 @@ let _programmaticScroll = false;
 let _programmaticScrollSetAt = 0;
 let _lastScrollTop = 0;
 let _lastMessageClientHeight = 0;
+let _lastMessageScrollHeight = 0;
 let _nearBottomCount = 0;
 let _scrollPinned = false;
+let _messageUserUnpinned = false;
 const performance = { now: () => 0 };
 """
         + body
@@ -171,6 +173,18 @@ console.log(JSON.stringify({ top: el.scrollTop, prog: _programmaticScroll }));
         "already at the settled max: the helper must not re-write scrollTop or arm the "
         "programmatic latch (idempotent no-op)"
     )
+
+
+def test_unpinned_reader_close_to_tail_keeps_their_position():
+    scenario = r"""
+el.scrollTop = 8604;
+_messageUserUnpinned = true;
+_reanchorPinnedTailAfterRender(true);
+console.log(JSON.stringify({top: el.scrollTop, prog: _programmaticScroll, pinned: _scrollPinned}));
+"""
+    assert json.loads(_run_node(_harness(HELPER, scenario))) == {
+        "top": 8604, "prog": False, "pinned": False,
+    }
 
 
 def test_mutation_disabling_the_guard_fails_the_reanchor():

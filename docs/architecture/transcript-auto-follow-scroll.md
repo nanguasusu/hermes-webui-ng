@@ -94,7 +94,8 @@ The contract that closes that race:
 The companion recovery rule: while pinned, a rebuild restore targets the
 POST-rebuild tail exactly (the pre-rebuild gap is stale once content grew), so
 the restore is idempotent with the follow writer instead of racing it across
-paint frames.
+paint frames. The post-render tail correction checks the sticky release flag
+before it runs, even if the reader scrolled only a few pixels from the tail.
 
 ## Why the transcript scroller suppresses elastic overscroll
 

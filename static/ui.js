@@ -22287,7 +22287,7 @@ function _assistantTurnAnchorSettledFinalAnswer(message, content, context){
 // _programmaticScroll latch (armed at the wipe) keeps the scroll listener from misreading
 // this write as a manual unpin. Idempotent: a no-op once scrollTop already equals the max.
 function _reanchorPinnedTailAfterRender(wasNearTail){
-  if(!wasNearTail) return;
+  if(!wasNearTail||_messageUserUnpinned) return;
   const el=$('messages');
   if(!el) return;
   const settledMax=Math.max(0, el.scrollHeight-el.clientHeight);
@@ -22742,7 +22742,8 @@ function renderMessages(options){
   // bounce. We remember the pre-wipe near-tail state here (geometry, not closure pin
   // flags — the wipe's clamp scroll event can transiently perturb those) so the tail
   // of renderMessages can re-anchor to the settled bottom before the intermediate is
-  // painted. See _reanchorPinnedTailAfterRender + its queueMicrotask call site.
+  // painted. The re-anchor still checks for a reader who released follow, even
+  // if their scroll only moved a few pixels. See _reanchorPinnedTailAfterRender.
   const _preWipeNearTail=(()=>{
     const _m=$('messages');
     if(!_m) return false;
