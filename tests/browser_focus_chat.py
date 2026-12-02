@@ -113,6 +113,42 @@ def _assert_fresh_chat_centered(page):
     assert abs(center - geometry["paneHeight"] / 2) < 70 and geometry["fits"], geometry
 
 
+def _assert_composer_focus_style(page):
+    styles = page.evaluate("""() => {
+      const root = document.documentElement;
+      const originalSkin = root.dataset.skin;
+      const editor = document.querySelector('#msg');
+      const wrap = document.querySelector('#composerWrap');
+      const box = wrap.querySelector('.composer-box');
+      const previousTransition = box.style.transition;
+      box.style.transition = 'none';
+      const frameStyle = () => {
+        const {borderColor, boxShadow, outlineStyle} = getComputedStyle(box);
+        return [borderColor, boxShadow, outlineStyle];
+      };
+      const samples = {};
+      for (const skin of ['default','graphite','codex','terracotta','github','geist-contrast']) {
+        root.dataset.skin = skin;
+        editor.blur();
+        const idle = frameStyle();
+        editor.focus();
+        samples[skin] = {idle, focused:frameStyle()};
+      }
+      root.dataset.skin = 'default';
+      editor.blur();
+      const idle = frameStyle();
+      wrap.classList.add('drag-over');
+      samples.dragHighlight = frameStyle().some((value, i) => value !== idle[i]);
+      wrap.classList.remove('drag-over');
+      root.dataset.skin = originalSkin;
+      box.style.transition = previousTransition;
+      return samples;
+    }""")
+    assert styles.pop("dragHighlight"), styles
+    for skin, sample in styles.items():
+        assert sample["idle"] == sample["focused"], (skin, sample)
+
+
 def run_fresh_chat(page, base, state):
     page.goto(base, wait_until="domcontentloaded")
     page.wait_for_function("() => typeof S !== 'undefined' && S._bootReady")
@@ -133,12 +169,14 @@ def run_fresh_chat(page, base, state):
     expect(heading).to_have_css("caret-color", "rgba(0, 0, 0, 0)")
     _snapshot(page, "new-chat-desktop")
     _assert_fresh_chat_centered(page)
+    _assert_composer_focus_style(page)
 
     page.set_viewport_size({"width":390, "height":844})
     _assert_fresh_chat_centered(page)
     _snapshot(page, "new-chat-phone")
     page.evaluate("document.documentElement.classList.add('dark')")
     _snapshot(page, "new-chat-phone-dark")
+    _assert_composer_focus_style(page)
 
     page.set_viewport_size({"width":390, "height":405})
     short = _fresh_chat_geometry(page)
