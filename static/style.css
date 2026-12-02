@@ -7996,6 +7996,10 @@ html[data-conversation-outline="enabled"] #outlineToggleBtn:not([hidden]){displa
   max-width:calc(var(--focus-chat-width) + 2 * var(--focus-chat-gutter));
   padding-inline:max(var(--focus-chat-gutter),env(safe-area-inset-left,0px)) max(var(--focus-chat-gutter),env(safe-area-inset-right,0px));
 }
+:root[data-chat-layout="focus"] #mainChat .assistant-segment:not([data-error="1"]) > .msg-body {
+  /* Legacy avatar extensions set the body inset with !important. */
+  padding-left:var(--msg-rail) !important;
+}
 :root[data-chat-layout="focus"] #mainChat .composer-wrap {
   padding-inline:max(var(--focus-chat-gutter),env(safe-area-inset-left,0px)) max(var(--focus-chat-gutter),env(safe-area-inset-right,0px)) !important;
   background:var(--main-bg,var(--bg));

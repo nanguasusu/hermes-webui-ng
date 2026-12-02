@@ -57,6 +57,25 @@ def _assert_aligned(page):
     assert geometry["boxWidth"] <= 761 and geometry["docWidth"] <= geometry["viewport"] + 1, geometry
 
 
+def _assert_reply_alignment(page):
+    # Older avatar extensions set the body inset with !important after style.css.
+    legacy_style = page.add_style_tag(content=":root .msg-body { padding-left: 40px !important; }")
+    try:
+        edges = page.locator(".assistant-turn").last.evaluate("""turn => {
+          const left = selector => turn.querySelector(selector).getBoundingClientRect().left;
+          const footer = turn.querySelector('.msg-foot');
+          return {
+            avatar: left('.msg-role .role-icon'),
+            prose: left('.assistant-segment > .msg-body > p'),
+            footer: footer.getBoundingClientRect().left + parseFloat(getComputedStyle(footer).paddingLeft),
+          };
+        }""")
+        assert abs(edges["avatar"] - edges["prose"]) <= 1, edges
+        assert abs(edges["avatar"] - edges["footer"]) <= 1, edges
+    finally:
+        legacy_style.evaluate("style => style.remove()")
+
+
 def _snapshot(page, name):
     if target := os.environ.get("HERMES_FOCUS_PROOF_DIR"):
         Path(target).mkdir(exist_ok=True, parents=True)
@@ -101,6 +120,7 @@ def run(page, base, state):
     for selector in ("#btnAttach", "#composerModelChip", "#composerMobileConfigBtn", "#btnSend"):
         expect(page.locator(selector)).to_be_visible()
     _assert_aligned(page)
+    _assert_reply_alignment(page)
     _set_scroll(page, 0)
     page.wait_for_function("() => !document.querySelector('.messages-shell').classList.contains('focus-chat-scrolled')")
     _set_scroll(page, "bottom")
@@ -137,6 +157,7 @@ def run(page, base, state):
     for width in (1280, 390):
         page.set_viewport_size({"width":width, "height":844})
         _assert_aligned(page)
+        _assert_reply_alignment(page)
     expect(page.locator(".app-titlebar-inner")).to_be_hidden()
     expect(page.locator("#btnHamburger")).to_be_visible()
     expect(page.locator("#btnTitlebarNewChat")).to_be_visible()

@@ -170,11 +170,13 @@ mobile. If a setting or quota/control surface does not fit in the composer, rout
 it through the appropriate Control Center panel instead of squeezing the footer.
 
 **Settings → Appearance → Chat layout** offers Standard and Focus. Focus uses
-a shared 760 px transcript and composer column, a scroll fade at the top,
-and the existing compact composer panel for less frequent controls. On narrow
-screens the same panel holds model and reasoning. Saved prompts, microphone,
-and voice mode have independent visibility in Focus and can be restored in the
-existing chat footer settings. Standard keeps its own visibility choices.
+a shared 760 px transcript and composer column and aligns assistant prose with
+the avatar and reply footer, even with older avatar extensions installed.
+It also uses a scroll fade at the top and the existing compact composer panel
+for less frequent controls. On narrow screens the same panel holds model and
+reasoning. Saved prompts, microphone, and voice mode have independent visibility
+in Focus and can be restored in the existing chat footer settings. Standard
+keeps its own visibility choices.
 
 ### Composer sizing
 
