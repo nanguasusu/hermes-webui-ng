@@ -8862,10 +8862,25 @@ if(_phoneWidthQuery){
 // assigns window._autoScrollFollow after its awaited settings request. Every
 // consumer in this file (scroll listener, settle paths, scrollIfPinned,
 // DOM-replace gate) can run before that assignment — a bare read would throw
-// ReferenceError. Establish the default synchronously here (single owner);
-// boot.js overwrites it with the saved setting after hydration. The typeof
-// guard preserves an explicit saved `false` if boot.js already ran.
-if(typeof window._autoScrollFollow==='undefined'){ window._autoScrollFollow=true; }
+// ReferenceError. The global is therefore owned here, synchronously.
+//
+// LOCAL PATCH (owner request): streaming auto-follow is disabled outright.
+// Race the settle path could lose: _programmaticScroll stays latched, the
+// scroll listener then swallows genuine wheel input, and the token writer keeps
+// snapping the viewport back to the tail — the conversation ends up pinned to
+// the bottom and unscrollable. Locking the global to `false` closes every gate
+// at once (scrollIfPinned, the DOM-replace follow, the !movedUp re-snap branch,
+// the settle observer, the post-turn scrollToBottom, and every boot.js /
+// panels.js / Settings hydration write). A getter with a no-op setter keeps
+// those writes harmless instead of throwing in strict mode.
+// Re-enabling the feature = delete this block.
+try{
+  Object.defineProperty(window,'_autoScrollFollow',{
+    configurable:true,
+    get(){ return false; },
+    set(){ /* auto-follow disabled on this build */ },
+  });
+}catch(_){ window._autoScrollFollow=false; }
 let _scrollPinned=true;
 let _programmaticScroll=false;
 let _programmaticScrollSetAt=0;

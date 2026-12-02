@@ -86,22 +86,29 @@ def test_follow_gate_references_auto_scroll_follow_and_unpin():
     )
 
 
-def test_ui_sync_init_defaults_auto_scroll_follow_before_consumers():
-    """ui.js must establish window._autoScrollFollow synchronously at the
-    top-level scroll-state section — before boot.js hydrates it from the awaited
-    settings request. ui.js/messages.js load before boot.js (index.html), so any
-    scroll listener / settle path / scrollIfPinned / DOM-replace gate running in
-    that window reads an undeclared binding and throws ReferenceError (#6606).
+def test_ui_sync_init_locks_auto_scroll_follow_off_before_consumers():
+    """LOCAL PATCH: streaming auto-follow is disabled on this build, so ui.js
+    installs a read-only `window._autoScrollFollow` (getter → false, no-op
+    setter) synchronously at the top-level scroll-state section.
 
-    The typeof guard makes the default `true` WITHOUT clobbering an explicit
-    saved `false` if boot.js already hydrated it."""
+    Two contracts are pinned here:
+    - the lock must sit BEFORE every consumer it protects in the file, so none
+      of them ever observes `undefined` (bare reads would throw ReferenceError
+      pre-boot, #6606);
+    - every later hydration write (boot.js, panels.js, Settings) must be a
+      no-op, i.e. the old default-true init line must be gone."""
     src = _read("static/ui.js")
-    assert "if(typeof window._autoScrollFollow==='undefined'){ window._autoScrollFollow=true; }" in src, (
-        "ui.js must synchronously default window._autoScrollFollow to true before "
-        "boot.js hydration (bare reads otherwise throw ReferenceError pre-boot)"
+    assert "Object.defineProperty(window,'_autoScrollFollow'" in src, (
+        "ui.js must lock window._autoScrollFollow to false before boot.js hydration"
     )
-    # The sync init must sit BEFORE every consumer it protects in the file.
-    init_idx = src.index("window._autoScrollFollow=true;")
+    assert "get(){ return false; }" in src, (
+        "the lock's getter must always report false (feature disabled)"
+    )
+    assert "if(typeof window._autoScrollFollow==='undefined'){ window._autoScrollFollow=true; }" not in src, (
+        "the default-true sync init must be gone — auto-follow is locked off"
+    )
+    # The lock must sit BEFORE every consumer it protects in the file.
+    init_idx = src.index("Object.defineProperty(window,'_autoScrollFollow'")
     scroll_listener_idx = src.index("!movedUp && window._autoScrollFollow && _scrollPinned")
     gate_idx = src.index("window._autoScrollFollow && !_messageUserUnpinned")
     settle_idx = src.index("!window._autoScrollFollow&&!explicit")
@@ -112,7 +119,7 @@ def test_ui_sync_init_defaults_auto_scroll_follow_before_consumers():
         ("settle guard", settle_idx),
         ("scrollIfPinned", pinned_idx),
     ):
-        assert init_idx < idx, f"sync init must precede the {label} consumer"
+        assert init_idx < idx, f"the lock must precede the {label} consumer"
 
 
 def test_ui_readers_use_explicit_window_owner():
@@ -121,8 +128,12 @@ def test_ui_readers_use_explicit_window_owner():
     ReferenceError before boot.js assigns the global (#6606)."""
     src = _read("static/ui.js")
     # Any bare `_autoScrollFollow` token not preceded by `window.` is a bug.
+    # A quoted property NAME (`Object.defineProperty(window,'_autoScrollFollow'`)
+    # is a string literal, not a read — skip those.
     for m in re.finditer(r"(?<![\w.])_autoScrollFollow", src):
         before = src[max(0, m.start() - 7):m.start()]
+        if before.endswith(("'", '"')) and src[m.end():m.end() + 1] in ("'", '"'):
+            continue
         assert before == "window.", (
             f"bare _autoScrollFollow read at ui.js offset {m.start()}: "
             f"...{src[max(0, m.start()-40):m.start()+20]!r}"
