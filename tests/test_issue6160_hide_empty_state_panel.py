@@ -83,7 +83,7 @@ if(emptyState.classList.contains('no-welcome')) throw new Error('disabling prefe
     subprocess.run([node, "-e", harness], check=True, capture_output=True, text=True)
 
     assert "window._hideEmptyStatePanel=s.hide_empty_state_panel===true" in boot
-    assert "window._hideEmptyStatePanel=false" in boot
+    assert "window._hideEmptyStatePanel=$('emptyState').classList.contains('no-welcome')" in boot
 
 
 def test_restoring_panel_preserves_independent_hide_suggestions_preference():

@@ -14953,6 +14953,21 @@ def _read_raw_settings_file() -> dict:
     return loaded if isinstance(loaded, dict) else {}
 
 
+def load_chat_shell_preferences() -> dict:
+    """Read the layout preferences needed to paint the chat shell."""
+    stored = _read_raw_settings_file()
+    return {
+        key: stored.get(key, _SETTINGS_DEFAULTS[key])
+        for key in (
+            "chat_layout",
+            "hide_empty_state_suggestions",
+            "hide_empty_state_panel",
+            "hide_composer_saved_prompts",
+            "show_focus_composer_saved_prompts",
+        )
+    }
+
+
 def _extract_persisted_speech_keys(stored: dict) -> set[str]:
     if not isinstance(stored, dict):
         return set()

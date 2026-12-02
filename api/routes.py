@@ -17569,10 +17569,9 @@ def _save_saved_prompts(prompts: list) -> None:
 # substitutions (__WEBUI_VERSION__, __MAX_UPLOAD_BYTES__) on every request.
 # Those values are fixed for the process lifetime, so we cache the partially
 # rendered template here, keyed by (size, nanosecond mtime) exactly like
-# _STATIC_CACHE so a redeploy is picked up without a restart. The two values
-# that genuinely vary per request — the per-session CSRF token and the runtime
-# extension tags (inject_extension_tags) — are still applied on each request
-# against the cached base, so caching changes no observable output.
+# _STATIC_CACHE so a redeploy is picked up without a restart. Per-request
+# values such as layout preferences, CSRF, and extension tags are applied
+# after retrieving the cached base.
 _INDEX_SHELL_CACHE: dict = {}
 _INDEX_SHELL_CACHE_LOCK = threading.Lock()
 
@@ -18430,8 +18429,8 @@ def handle_get(handler, parsed) -> bool:
                 csrf_token = ""
 
             # The disk read + process-constant token substitutions are cached;
-            # only the per-session CSRF token and per-request extension tags are
-            # applied here (see _render_index_shell_base). The CSP image
+            # layout preferences and per-request values are applied to that
+            # cached base (see _render_index_shell_base). The CSP image
             # allowlist is computed once and shared with the header via
             # _csp_extra_img_src_preset, so the renderer's inert-placeholder
             # decision always matches what the browser will enforce (#7941).
@@ -18439,8 +18438,20 @@ def handle_get(handler, parsed) -> bool:
 
             extra_img_src = _csp_extra_img_src()
             handler._csp_extra_img_src_preset = extra_img_src
+            shell_prefs = api_config.load_chat_shell_preferences()
+            chat_layout = "focus" if shell_prefs["chat_layout"] == "focus" else "standard"
+            welcome_classes = " no-suggestions" if shell_prefs["hide_empty_state_suggestions"] is True else ""
+            if shell_prefs["hide_empty_state_panel"] is True:
+                welcome_classes += " no-welcome"
+            hide_saved_prompts = (
+                not shell_prefs["show_focus_composer_saved_prompts"] if chat_layout == "focus"
+                else shell_prefs["hide_composer_saved_prompts"]
+            )
             html = (
                 _render_index_shell_base()
+                .replace("__CHAT_LAYOUT__", chat_layout)
+                .replace(" __CHAT_WELCOME_CLASSES__", welcome_classes)
+                .replace(" __CHAT_SAVED_PROMPTS_CLASS__", " composer-control-hidden" if hide_saved_prompts else "")
                 .replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token))
                 .replace(
                     "__CSP_IMG_EXTRA_JSON__",

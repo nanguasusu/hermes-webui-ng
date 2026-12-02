@@ -35,7 +35,7 @@ def test_boot_applies_saved_hide_suggestions_preference():
     js = BOOT.read_text(encoding="utf-8")
     assert "function applyEmptyStateSuggestionPref()" in js
     assert "window._hideEmptyStateSuggestions=s.hide_empty_state_suggestions===true" in js
-    assert "window._hideEmptyStateSuggestions=false" in js
+    assert "window._hideEmptyStateSuggestions=$('emptyState').classList.contains('no-suggestions')" in js
     assert "$('emptyState').classList.toggle('no-suggestions',window._hideEmptyStateSuggestions===true)" in js
 
 

@@ -199,6 +199,8 @@ With the welcome panel enabled, a new Focus chat centers the greeting and
 composer together. The same composer returns to the bottom as soon as the
 conversation has content. Short viewports keep the composer docked.
 The composer frame stays steady while typing and highlights file drag-and-drop.
+The server applies the saved layout and welcome preferences to the initial page
+so the chat can render before the settings API returns.
 
 The chat sidebar starts with WebUI sessions. **Settings → Preferences → Show
 non-WebUI sessions** enables the WebUI/CLI tabs. The project filter and creation

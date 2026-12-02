@@ -113,6 +113,69 @@ def _assert_fresh_chat_centered(page):
     assert abs(center - geometry["paneHeight"] / 2) < 70 and geometry["fits"], geometry
 
 
+def run_first_paint(page, base):
+    settings_url = base + "/api/settings"
+    response = page.request.post(settings_url, data={
+        "chat_layout": "focus",
+        "hide_empty_state_suggestions": True,
+        "hide_empty_state_panel": False,
+        "show_focus_composer_saved_prompts": False,
+    })
+    assert response.ok
+    settings = page.request.get(settings_url).json()
+    held = []
+    waiting = False
+    settings_unavailable = False
+
+    def finish_settings(route):
+        if settings_unavailable:
+            route.fulfill(status=503, json={"error":"delayed settings unavailable"})
+        else:
+            route.fulfill(json=settings)
+
+    def handle_settings(route):
+        if route.request.method != "GET":
+            route.continue_()
+        elif waiting:
+            held.append(route)
+        else:
+            finish_settings(route)
+
+    def assert_focus_shell():
+        expect(page.locator("html")).to_have_attribute("data-chat-layout", "focus")
+        expect(page.locator(".app-titlebar-inner")).to_be_hidden()
+        if settings_unavailable:
+            expect(page.locator("#btnHamburger")).to_be_visible()
+        else:
+            expect(page.locator(".app-titlebar")).to_be_hidden()
+        expect(page.locator("#emptyState .suggestion-grid")).to_be_hidden()
+        expect(page.locator("#btnSavedPrompts")).to_be_hidden()
+        _assert_fresh_chat_centered(page)
+
+    page.route("**/api/settings", handle_settings)
+    for settings_unavailable in (False, True):
+        held.clear()
+        waiting = True
+        if settings_unavailable:
+            page.set_viewport_size({"width":390, "height":844})
+            page.reload(wait_until="domcontentloaded")
+        else:
+            page.goto(base, wait_until="domcontentloaded")
+        assert_focus_shell()
+        assert held, "the settings request should still be held at first paint"
+        before = _fresh_chat_geometry(page)
+        _snapshot(page, "new-chat-before-settings")
+        waiting = False
+        for route in held:
+            finish_settings(route)
+        page.wait_for_function("() => typeof S !== 'undefined' && S._bootReady")
+        assert_focus_shell()
+        after = _fresh_chat_geometry(page)
+        assert abs(before["editorBottom"] - after["editorBottom"]) <= 4, (before, after)
+        if not settings_unavailable:
+            assert page.locator("#composerMobileConfigBtn").get_attribute("aria-label") == page.evaluate("t('focus_composer_more')")
+
+
 def _assert_composer_focus_style(page):
     styles = page.evaluate("""() => {
       const root = document.documentElement;
@@ -362,6 +425,8 @@ def main():
                     run(page, base, state)
                     fresh_page = browser.new_page(viewport={"width":1600, "height":950}, reduced_motion="reduce")
                     run_fresh_chat(fresh_page, base, state)
+                    initial_page = browser.new_page(viewport={"width":1440, "height":900}, service_workers="block")
+                    run_first_paint(initial_page, base)
                     browser.close()
             except Exception:
                 log.seek(0)

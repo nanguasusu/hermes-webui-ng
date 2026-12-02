@@ -4041,18 +4041,18 @@ function _captureChatLayoutScroll(){
 function _applyChatLayout(value){
   const layout=value==='focus'?'focus':'standard';
   const previous=document.documentElement.dataset.chatLayout||'standard';
-  if(previous===layout)return;
-  const scroll=_focusChatScroller.clientHeight?_captureChatLayoutScroll():null;
-  _onPhoneBoundaryChange();
-  closeProfileDropdown();
-  closeToolsetsDropdown();
-  document.documentElement.dataset.chatLayout=layout;
   const trigger=$('composerMobileConfigBtn');
   const english='Workspace, model, quota, reasoning, and context settings';
   const label=layout==='focus'?t('focus_composer_more'):english;
   trigger.title=label;
   trigger.setAttribute('aria-label',label);
   $('composerMobileConfigPanel').setAttribute('aria-label',label);
+  if(previous===layout)return;
+  const scroll=_focusChatScroller.clientHeight?_captureChatLayoutScroll():null;
+  _onPhoneBoundaryChange();
+  closeProfileDropdown();
+  closeToolsetsDropdown();
+  document.documentElement.dataset.chatLayout=layout;
   if(scroll)_restoreMessageScrollSnapshotSameFrame(scroll);
   _syncFocusChatScroll();
   _scheduleComposerFit();
@@ -4417,10 +4417,8 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._showConversationOutline=false;
     document.documentElement.dataset.conversationOutline='disabled';
     if(typeof applyConversationOutlinePreference==='function') applyConversationOutlinePreference();
-    window._hideEmptyStateSuggestions=false;
-    applyEmptyStateSuggestionPref();
-    window._hideEmptyStatePanel=false;
-    applyEmptyStatePanelPref();
+    window._hideEmptyStateSuggestions=$('emptyState').classList.contains('no-suggestions');
+    window._hideEmptyStatePanel=$('emptyState').classList.contains('no-welcome');
     window._virtualizeTranscript=false;  // settings-load failed: default-OFF (experimental/opt-in) (#4343)
     window._showTps=false;
     window._fadeTextEffect=false;
@@ -4456,6 +4454,9 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     // synchronously here — no profile resolution or deferral needed.
     window._autoScrollFollow=_readPersistedAutoScrollFollow();
     window._composerControlVisibility=_composerControlVisibilityFromSettings(null);
+    const hideSavedPrompts=$('btnSavedPrompts').classList.contains('composer-control-hidden');
+    window._composerControlVisibility.hide_composer_saved_prompts=hideSavedPrompts;
+    _focusComposerVisibility.show_focus_composer_saved_prompts=!hideSavedPrompts;
     window._composerControlOrder=[];
     _applyComposerControlOrder(window._composerControlOrder);
     window._botName='Hermes';
