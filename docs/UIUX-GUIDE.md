@@ -169,6 +169,23 @@ When adding a control, consider where users will find it on both wide desktop an
 mobile. If a setting or quota/control surface does not fit in the composer, route
 it through the appropriate Control Center panel instead of squeezing the footer.
 
+### Attachments
+
+The composer's attach control is a circular **+** that turns into a cross while
+its surface is open. On phones (≤640 px) it sits in the right footer group
+immediately left of Send — the thumb-reach placement users expect from chat
+apps — and moves back to the first left-group slot on wider layouts; it is one
+node in both cases. Touch-primary devices open an inline panel directly below
+the textarea with three entries — camera (`capture="environment"`), photo
+library (`accept="image/*"`, multi-select, no `capture`), and the generic file
+picker. The panel is a layout participant, not an overlay: the composer grows,
+the `flex:1` transcript shrinks, and the user's scroll pin is preserved. Pointer
+devices keep the compact popup anchored above the footer. Selected images render
+as removable thumbnails in the tray above the textarea. All three entries reuse
+`addFiles()` (size/type validation, duplicate handling) and the existing upload
+endpoint; do not add a parallel intake path. Phone bottom padding takes
+`max(keyboard inset, safe-area inset)` so the two never stack.
+
 **Settings → Appearance → Chat layout** offers Standard and Focus. Focus uses
 a shared 760 px transcript and composer column and aligns assistant prose with
 the avatar and reply footer, even with older avatar extensions installed.

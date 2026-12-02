@@ -48,11 +48,14 @@ def test_file_input_is_visually_hidden_not_display_none():
     assert "opacity:0" in rule
 
 
-def test_attach_click_prevents_default_and_opens_picker():
-    body = _slice_after(BOOT_JS, "$('btnAttach').onclick", 300)
+def test_attach_click_prevents_default_and_opens_attach_surface():
+    body = _slice_after(BOOT_JS, "$('btnAttach').onclick", 400)
     assert "preventDefault" in body
-    assert "$('fileInput').value=''" in body
-    assert "$('fileInput').click()" in body
+    # Touch toggles the inline panel; desktop toggles the compact popup. Neither
+    # path may click a picker directly any more.
+    assert "_setAttachPanelOpen(" in body
+    assert "_setAttachChoiceOpen(" in body
+    assert "$('fileInput').click()" not in body
 
 
 def test_html_chat_attachment_opens_sandboxed_inline_raw_file():

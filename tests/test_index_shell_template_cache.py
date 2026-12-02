@@ -27,7 +27,8 @@ def _old_inline_render(csrf_token: str) -> str:
     index_path = api_config.get_index_html_path()
     return (
         index_path.read_text(encoding="utf-8")
-        .replace("__WEBUI_VERSION__", quote(WEBUI_VERSION, safe=""))
+        .replace("__WEBUI_VERSION__", quote(routes._asset_version_token(), safe=""))
+        .replace("__WEBUI_BUNDLE_VERSION__", quote(WEBUI_VERSION, safe=""))
         .replace("__MAX_UPLOAD_BYTES__", str(routes.MAX_UPLOAD_BYTES))
         .replace("__CSRF_TOKEN_JSON__", json.dumps(csrf_token))
     )
@@ -36,6 +37,7 @@ def _old_inline_render(csrf_token: str) -> str:
 def test_base_substitutes_process_constants_but_not_csrf():
     base = routes._render_index_shell_base()
     assert "__WEBUI_VERSION__" not in base
+    assert "__WEBUI_BUNDLE_VERSION__" not in base
     assert "__MAX_UPLOAD_BYTES__" not in base
     # CSRF must remain a placeholder — it varies per request and is applied by
     # the caller, not baked into the shared cache.

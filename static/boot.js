@@ -981,7 +981,8 @@ $('btnSend').onclick=()=>{
   send();
 };
 $('mainChat')?.addEventListener('pointerdown', closeMobileWorkspacePanelFromChat);
-let _attachChoiceOpen=false;
+let _attachChoiceOpen=false;      // desktop compact popup menu
+let _attachPanelOpen=false;       // touch inline attachment panel
 let _attachChoicePointerDown=false;
 const _attachChoiceCapabilityQueries={
   coarse:matchMedia('(pointer:coarse)'),
@@ -992,23 +993,18 @@ function _shouldOfferCameraChoice(){
     return _isTouchOnlyDevice();
   }catch(_){return false;}
 }
+// Touch devices open the inline panel under the composer; pointer-and-keyboard
+// devices keep the compact popup anchored above the button.
+function _attachUsesInlinePanel(){return _shouldOfferCameraChoice();}
 function _syncAttachChoiceSemantics(){
   const attach=$('btnAttach');
   if(!attach)return;
-  if(_shouldOfferCameraChoice()){
-    attach.setAttribute('aria-haspopup','menu');
-    attach.setAttribute('aria-controls','attachChoicePopup');
-    attach.setAttribute('aria-expanded',String(_attachChoiceOpen));
-  }else{
-    ['aria-haspopup','aria-controls','aria-expanded'].forEach(name=>attach.removeAttribute(name));
-  }
-}
-function _handleAttachChoiceCapabilityChange(){
-  if(!_shouldOfferCameraChoice()){
-    const popup=$('attachChoicePopup');
-    _dismissAttachChoice(!!(popup&&popup.contains(document.activeElement)));
-  }
-  _syncAttachChoiceSemantics();
+  const inline=_attachUsesInlinePanel();
+  const open=inline?_attachPanelOpen:_attachChoiceOpen;
+  attach.setAttribute('aria-haspopup','menu');
+  attach.setAttribute('aria-controls',inline?'attachPanel':'attachChoicePopup');
+  attach.setAttribute('aria-expanded',String(open));
+  attach.classList.toggle('attach-open',open);
 }
 function _setAttachChoiceOpen(open,restoreFocus){
   const popup=$('attachChoicePopup');
@@ -1021,12 +1017,43 @@ function _setAttachChoiceOpen(open,restoreFocus){
   else if(restoreFocus) attach.focus();
   _syncAttachChoiceSemantics();
 }
+function _setAttachPanelOpen(open,restoreFocus){
+  const panel=$('attachPanel');
+  const attach=$('btnAttach');
+  if(!panel||!attach)return;
+  _attachPanelOpen=!!open;
+  panel.classList.toggle('open',_attachPanelOpen);
+  panel.setAttribute('aria-hidden',String(!_attachPanelOpen));
+  if(_attachPanelOpen){
+    panel.removeAttribute('inert');
+    panel.querySelector('[data-attach-choice]')?.focus({preventScroll:true});
+  }else{
+    panel.setAttribute('inert','');
+    if(restoreFocus) attach.focus({preventScroll:true});
+  }
+  _syncAttachChoiceSemantics();
+}
 function _dismissAttachChoice(restoreFocus){
   if(_attachChoiceOpen)_setAttachChoiceOpen(false,restoreFocus);
 }
+function _dismissAttachPanel(restoreFocus){
+  if(_attachPanelOpen)_setAttachPanelOpen(false,restoreFocus);
+}
+function _dismissAttachMenus(restoreFocus){
+  _dismissAttachChoice(restoreFocus);
+  _dismissAttachPanel(restoreFocus);
+}
 window._dismissAttachChoice=_dismissAttachChoice;
+window._dismissAttachPanel=_dismissAttachPanel;
+window._dismissAttachMenus=_dismissAttachMenus;
+function _handleAttachChoiceCapabilityChange(){
+  const focusInside=el=>!!(el&&el.contains(document.activeElement));
+  const restoreFocus=focusInside($('attachChoicePopup'))||focusInside($('attachPanel'));
+  _dismissAttachMenus(restoreFocus);
+  _syncAttachChoiceSemantics();
+}
 function _openAttachInput(input){
-  _dismissAttachChoice();
+  _dismissAttachMenus();
   if(!input)return;
   const restoreFocus=()=>{
     input.removeEventListener('change',restoreFocus);
@@ -1037,6 +1064,13 @@ function _openAttachInput(input){
   input.addEventListener('cancel',restoreFocus);
   input.value='';
   input.click();
+}
+// One router for both surfaces: camera (capture), gallery (multi-select image/*,
+// no capture so the OS photo picker opens) and the generic file input.
+function _routeAttachChoice(choice){
+  if(choice==='camera')_openAttachInput($('cameraFileInput'));
+  else if(choice==='gallery')_openAttachInput($('galleryFileInput'));
+  else if(choice==='files')_openAttachInput($('fileInput'));
 }
 function _cameraFileWithUniqueName(file,usedNames){
   if(!file||!usedNames.has(file.name))return file;
@@ -1060,15 +1094,18 @@ function _handleCameraFiles(files){
 $('btnAttach').onclick=e=>{
   _attachChoicePointerDown=false;
   if(e&&e.preventDefault)e.preventDefault();
-  if(_shouldOfferCameraChoice())_setAttachChoiceOpen(!_attachChoiceOpen);
-  else {$('fileInput').value='';$('fileInput').click();}
+  if(_attachUsesInlinePanel())_setAttachPanelOpen(!_attachPanelOpen,true);
+  else _setAttachChoiceOpen(!_attachChoiceOpen,true);
 };
 $('btnAttach').addEventListener('pointerdown',()=>{_attachChoicePointerDown=_attachChoiceOpen;});
 $('btnAttach').addEventListener('pointercancel',()=>{_attachChoicePointerDown=false;});
-$('attachChoicePopup')?.addEventListener('click',e=>{
-  const choice=e.target.closest('[data-attach-choice]')?.dataset.attachChoice;
-  if(choice==='camera')_openAttachInput($('cameraFileInput'));
-  if(choice==='files')_openAttachInput($('fileInput'));
+['attachChoicePopup','attachPanel'].forEach(id=>{
+  const surface=$(id);
+  if(!surface)return;
+  surface.addEventListener('click',e=>{
+    const choice=e.target.closest('[data-attach-choice]')?.dataset.attachChoice;
+    if(choice)_routeAttachChoice(choice);
+  });
 });
 $('attachChoicePopup')?.addEventListener('focusout',e=>{
   if(!e.currentTarget.contains(e.relatedTarget)){
@@ -1076,24 +1113,28 @@ $('attachChoicePopup')?.addEventListener('focusout',e=>{
     _dismissAttachChoice();
   }
 });
+$('attachPanel')?.addEventListener('focusout',e=>{
+  if(!e.currentTarget.contains(e.relatedTarget)&&e.relatedTarget!==$('btnAttach'))_dismissAttachPanel();
+});
 document.addEventListener('pointerdown',e=>{
-  if(_attachChoiceOpen&&!e.target.closest('#attachChoicePopup,#btnAttach'))_dismissAttachChoice();
+  if(!e.target||typeof e.target.closest!=='function')return;
+  if((_attachChoiceOpen||_attachPanelOpen)&&!e.target.closest('#attachChoicePopup,#attachPanel,#btnAttach'))_dismissAttachMenus();
 });
 function _handleAttachChoiceKeydown(e){
-  if(!_attachChoiceOpen)return false;
+  if(!_attachChoiceOpen&&!_attachPanelOpen)return false;
+  const container=$(_attachPanelOpen?'attachPanel':'attachChoicePopup');
   if(e.key==='Escape'){
     e.preventDefault();
-    _dismissAttachChoice(true);
+    _dismissAttachMenus(true);
     return true;
   }
-  const popup=$('attachChoicePopup');
-  if(!popup||!popup.contains(document.activeElement))return false;
-  const choices=[...popup.querySelectorAll('[data-attach-choice]:not([disabled])')];
+  if(!container||!container.contains(document.activeElement))return false;
+  const choices=[...container.querySelectorAll('[data-attach-choice]:not([disabled])')];
   if(!choices.length)return false;
   const current=choices.indexOf(document.activeElement);
   let next=current;
-  if(e.key==='ArrowDown')next=current<0?0:(current+1)%choices.length;
-  else if(e.key==='ArrowUp')next=current<0?choices.length-1:(current-1+choices.length)%choices.length;
+  if(e.key==='ArrowDown'||e.key==='ArrowRight')next=current<0?0:(current+1)%choices.length;
+  else if(e.key==='ArrowUp'||e.key==='ArrowLeft')next=current<0?choices.length-1:(current-1+choices.length)%choices.length;
   else if(e.key==='Home')next=0;
   else if(e.key==='End')next=choices.length-1;
   else return false;
@@ -2715,6 +2756,7 @@ function _currentSessionIsReusableEmptyChat(){
 }
 
 $('fileInput').onchange=e=>{addFiles(Array.from(e.target.files));e.target.value='';};
+$('galleryFileInput').onchange=e=>{addFiles(Array.from(e.target.files));e.target.value='';};
 $('cameraFileInput').onchange=e=>{_handleCameraFiles(Array.from(e.target.files));e.target.value='';};
 $('btnNewChat').onclick=async()=>{
   // If the current session has no messages AND nothing is in flight, just focus
@@ -3929,8 +3971,38 @@ function _applyComposerControlOrder(order){
     marker.remove();
   });
   if(typeof _fitComposerFooter==='function') _fitComposerFooter();
+  // Ordering groups by current parent, so re-assert the phone placement after a
+  // reorder pass (attach lives in .composer-right on narrow screens).
+  if(typeof _syncComposerAttachPlacement==='function') _syncComposerAttachPlacement();
 }
 window._applyComposerControlOrder=_applyComposerControlOrder;
+
+// Phone layout puts the attach "+" next to Send (thumb reach, matching the
+// chat apps users compare against); wider layouts keep it as the first control
+// of the left footer group. The SAME node moves between the two groups, so its
+// listeners, aria state and the hide_composer_attach toggle all follow it.
+const _attachRightSlotMq=matchMedia('(max-width:640px)');
+function _syncComposerAttachPlacement(){
+  const attach=$('btnAttach');
+  if(!attach)return;
+  const right=document.querySelector('.composer-right');
+  const left=document.querySelector('.composer-left');
+  const send=$('btnSend');
+  if(!right||!left)return;
+  if(_attachRightSlotMq.matches){
+    // Immediately left of Send: [ctx] [ + ] [send].
+    if(attach.parentElement!==right||attach.nextElementSibling!==send){
+      right.insertBefore(attach,send&&send.parentElement===right?send:null);
+    }
+  }else if(attach.parentElement===right){
+    const saved=$('btnSavedPrompts');
+    left.insertBefore(attach,saved&&saved.parentElement===left?saved:left.firstChild);
+  }
+}
+window._syncComposerAttachPlacement=_syncComposerAttachPlacement;
+if(typeof _attachRightSlotMq.addEventListener==='function')_attachRightSlotMq.addEventListener('change',_syncComposerAttachPlacement);
+else if(typeof _attachRightSlotMq.addListener==='function')_attachRightSlotMq.addListener(_syncComposerAttachPlacement);
+_syncComposerAttachPlacement();
 
 function _composerControlVisibilityFromSettings(settings){
   const next={};
@@ -4024,7 +4096,7 @@ function _setComposerControlHidden(el, hidden){
 
 function _applyComposerFooterVisibilitySettings(){
   const hidden=_effectiveComposerControlVisibility();
-  if(hidden.hide_composer_attach&&typeof _dismissAttachChoice==='function')_dismissAttachChoice();
+  if(hidden.hide_composer_attach&&typeof _dismissAttachMenus==='function')_dismissAttachMenus();
   for(const def of _allComposerControlToggleDefs()){
     const isHidden=!!hidden[def.key];
     for(const selector of def.selectors){

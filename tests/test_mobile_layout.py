@@ -1828,8 +1828,12 @@ def test_safe_area_variables_available_for_pwa_shell():
     assert "--app-titlebar-safe-top:env(safe-area-inset-top" in CSS, (
         "CSS must expose env(safe-area-inset-top) through --app-titlebar-safe-top"
     )
-    assert "padding:8px 10px calc(12px + var(--keyboard-bottom-inset, 0px))!important" in CSS, (
-        "Phone composer should keep the proven pre-cover-mode padding contract"
+    assert (
+        "padding:8px 10px calc(12px + max(var(--keyboard-bottom-inset, 0px), "
+        "env(safe-area-inset-bottom, 0px)))!important"
+    ) in CSS, (
+        "Phone composer should keep the proven pre-cover-mode padding contract, "
+        "with the bottom safe-area inset taken as a floor (max, never stacked)"
     )
 
 
@@ -2448,8 +2452,11 @@ def test_touch_keyboard_inset_applies_to_composer_padding():
     css_ns = re.sub(r'\s+', '', CSS)
     assert "@media(hover:none)and(pointer:coarse)" in css_ns, \
         "style.css must scope the keyboard inset padding to touch-primary viewports"
-    assert ".composer-wrap{padding-bottom:calc(14px+var(--keyboard-bottom-inset,0px));}" in css_ns, \
-        "style.css must add the keyboard inset to composer bottom padding"
+    assert (
+        ".composer-wrap{padding-bottom:calc(14px+max(var(--keyboard-bottom-inset,0px),"
+        "env(safe-area-inset-bottom,0px)));}"
+    ) in css_ns, \
+        "style.css must add the larger of the keyboard inset and bottom safe area to composer padding"
 
 
 

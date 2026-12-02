@@ -175,7 +175,7 @@ class TestPWARoutes:
         idx = src.find('"/sw.js"')
         assert idx != -1, "routes.py must handle /sw.js"
         block = src[idx:idx + 1200]
-        assert "quote(WEBUI_VERSION, safe=\"\")" in block, (
+        assert "quote(_asset_version_token(), safe=\"\")" in block, (
             "sw.js route must URL-encode the injected cache version so unusual git tags "
             "cannot break the JavaScript string literal"
         )

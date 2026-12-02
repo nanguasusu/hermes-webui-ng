@@ -17576,6 +17576,54 @@ def _save_saved_prompts(prompts: list) -> None:
 _INDEX_SHELL_CACHE: dict = {}
 _INDEX_SHELL_CACHE_LOCK = threading.Lock()
 
+# Shell assets whose edit must change the browser-facing ``?v=`` fingerprint.
+# WEBUI_VERSION only changes on a commit, so an uncommitted local edit kept the
+# same URL and browsers / the service worker kept serving the previous CSS+JS
+# for up to a year (the static route stamps fingerprinted URLs immutable) while
+# the freshly rendered HTML already contained the new markup. The mtime stamp
+# below changes on any shell edit and stays stable across restarts.
+_SHELL_ASSET_FILES: tuple[str, ...] = (
+    "index.html",
+    "style.css",
+    "pwa-startup.js",
+    "boot.js",
+    "assistant_turn_anchors.js",
+    "a11y-helpers.js",
+    "ui.js",
+    "messages.js",
+    "sessions.js",
+    "panels.js",
+    "commands.js",
+    "icons.js",
+    "i18n.js",
+    "workspace.js",
+    "terminal.js",
+    "extension_settings.js",
+    "onboarding.js",
+    "outline.js",
+)
+
+
+def _shell_asset_stamp() -> int:
+    """Newest mtime_ns across the app-shell assets (0 when none are readable)."""
+    root = api_config.get_static_root()
+    newest = 0
+    for name in _SHELL_ASSET_FILES:
+        try:
+            newest = max(newest, (root / name).stat().st_mtime_ns)
+        except OSError:
+            continue
+    return newest
+
+
+def _asset_version_token() -> str:
+    """``?v=`` token for shell assets: git version + shell-asset mtime stamp."""
+    from api.updates import WEBUI_VERSION
+
+    stamp = _shell_asset_stamp()
+    return f"{WEBUI_VERSION}-s{stamp:x}" if stamp else WEBUI_VERSION
+
+
 
 def _render_index_shell_base() -> str:
     """Return static/index.html with the process-constant tokens substituted.
@@ -17588,17 +17636,21 @@ def _render_index_shell_base() -> str:
 
     index_path = api_config.get_index_html_path()
     st = index_path.stat()
-    sig = (index_path, st.st_size, st.st_mtime_ns)
+    stamp = _shell_asset_stamp()
+    # The asset stamp is part of the key: a CSS/JS edit must re-render the shell
+    # so its ``?v=`` URLs change, even when index.html itself is untouched.
+    sig = (index_path, st.st_size, st.st_mtime_ns, stamp)
     with _INDEX_SHELL_CACHE_LOCK:
         cached = _INDEX_SHELL_CACHE.get("base")
         if cached and cached[0] == sig:
             return cached[1]
     from urllib.parse import quote
 
-    version_token = quote(WEBUI_VERSION, safe="")
+    version_token = quote(f"{WEBUI_VERSION}-s{stamp:x}" if stamp else WEBUI_VERSION, safe="")
     base = (
         index_path.read_text(encoding="utf-8")
         .replace("__WEBUI_VERSION__", version_token)
+        .replace("__WEBUI_BUNDLE_VERSION__", quote(WEBUI_VERSION, safe=""))
         .replace("__MAX_UPLOAD_BYTES__", str(MAX_UPLOAD_BYTES))
     )
     with _INDEX_SHELL_CACHE_LOCK:
@@ -18615,8 +18667,7 @@ def handle_get(handler, parsed) -> bool:
             # Inject the current git-derived version as the cache name so the
             # service worker cache busts automatically on every new deploy.
             from urllib.parse import quote
-            from api.updates import WEBUI_VERSION
-            version_token = quote(WEBUI_VERSION, safe="")
+            version_token = quote(_asset_version_token(), safe="")
             text = sw_path.read_text(encoding="utf-8").replace(
                 "__WEBUI_VERSION__", version_token
             )

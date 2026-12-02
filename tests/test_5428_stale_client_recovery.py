@@ -25,7 +25,9 @@ BOOT_JS = ROOT / "static" / "boot.js"
 def test_index_html_stamps_bundle_version():
     """index.html stamps window.__HERMES_WEBUI_BUNDLE_VERSION__ before deferred scripts."""
     html = INDEX_HTML.read_text(encoding="utf-8")
-    assert "window.__HERMES_WEBUI_BUNDLE_VERSION__='__WEBUI_VERSION__';" in html
+    # Asset URLs use a fingerprinted __WEBUI_VERSION__ token; the bundle stamp
+    # stays on the plain git version so client/server skew compare stays equal.
+    assert "window.__HERMES_WEBUI_BUNDLE_VERSION__='__WEBUI_BUNDLE_VERSION__';" in html
 
 
 def test_index_html_has_stale_client_banner():

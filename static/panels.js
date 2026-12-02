@@ -426,7 +426,7 @@ async function switchPanel(name, opts = {}) {
   }
   if (!opts.bypassSettingsGuard && !_beforePanelSwitch(nextPanel)) return false;
   if (prevPanel === 'chat' && nextPanel !== 'chat'
-      && typeof _dismissAttachChoice === 'function') _dismissAttachChoice();
+      && typeof _dismissAttachMenus === 'function') _dismissAttachMenus();
   if (prevPanel === 'chat' && nextPanel === 'settings') {
     _chatLayoutNavigationScroll = {
       sessionId:S.session?.session_id, focus:_chatIsFocused(), scroll:_captureChatLayoutScroll(),
