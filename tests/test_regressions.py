@@ -695,7 +695,13 @@ def test_reload_path_restores_pending_message_and_reattaches_live_stream(cleanup
     active_branch_start = sessions_src.index("if(activeStreamId){\n      S.busy=true;")
     active_branch_end = sessions_src.index("}else{\n      S.busy=false;", active_branch_start)
     active_branch = sessions_src[active_branch_start:active_branch_end]
-    render_pos = active_branch.index("renderMessages(")
+    # The settle render now goes through the `_renderSettledTranscript()`
+    # wrapper (it passes transcriptInstalled so a zero-message session drops the
+    # loading placeholder); keep accepting the direct call for older revisions.
+    render_pos = active_branch.find("_renderSettledTranscript(")
+    if render_pos == -1:
+        render_pos = active_branch.find("renderMessages(")
+    assert render_pos != -1, "the active branch must render the settled transcript"
     shell_pos = active_branch.index("ensureLiveWorklogShell")
     assert render_pos < shell_pos, (
         "Reloading an active stream must recreate the live worklog shell after "
@@ -821,16 +827,23 @@ def test_renderMessages_preserves_loading_placeholder_for_session_switch(cleanup
     fn_body = ui_src[fn_start:fn_start + 2400]
 
     compact = re.sub(r"\s+", "", fn_body)
-    assert (
-        "if(_loadingSessionId===sid&&msgCount===0&&inner)return;" in compact
-    ), (
+    # The guard must stay (a concurrent render during the metadata/fetch window
+    # keeps the placeholder) but it carries the transcriptInstalled opt-out that
+    # loadSession()'s own settle render uses — without it a zero-message session
+    # restored at boot keeps the placeholder forever.
+    guard = (
+        "if(_loadingSessionId===sid&&msgCount===0&&inner"
+        "&&!(options&&options.transcriptInstalled))return;"
+    )
+    assert guard in compact, (
         "renderMessages() must return early when loadSession is active for"
-        " the current sid and S.messages is still empty."
+        " the current sid and S.messages is still empty — except for the"
+        " transcriptInstalled settle render."
     )
 
     # Guard must live before render-window reset and message-filter pass.
     reset_pos = compact.find("if(sid!==_messageRenderWindowSid)_resetMessageRenderWindow(sid);")
-    guard_pos = compact.find("if(_loadingSessionId===sid&&msgCount===0&&inner)return;")
+    guard_pos = compact.find(guard)
     assert (
         0 <= guard_pos < reset_pos
     ), "Session-load empty-state guard must run before render-window/state resets."

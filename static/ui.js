@@ -22597,8 +22597,13 @@ function renderMessages(options){
   const msgCount=S.messages.length;
   // During session switch, S.messages is intentionally cleared while the full
   // message fetch is still in flight. Other async updates can still call
-  // renderMessages() in this window. Keep the existing loading placeholder.
-  if(_loadingSessionId===sid&&msgCount===0&&inner) return;
+  // renderMessages() in this window. Keep the existing loading placeholder —
+  // EXCEPT for loadSession()'s own settle render (`transcriptInstalled:true`):
+  // by then the transcript has landed and `_loadingSessionId` is only cleared a
+  // few lines later, so a session that legitimately has zero messages (a fresh
+  // chat restored on cold start) would otherwise keep the placeholder forever
+  // with the empty state rendered above it and no later render to fix it.
+  if(_loadingSessionId===sid&&msgCount===0&&inner&&!(options&&options.transcriptInstalled)) return;
   if(sid!==_messageRenderWindowSid) _resetMessageRenderWindow(sid);
   let cachedRenderSignature=null;
   const hasTransientTranscriptUi=!!(

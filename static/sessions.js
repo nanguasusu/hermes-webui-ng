@@ -3549,6 +3549,18 @@ async function loadSession(sid){
     // (and all its `attachLiveStream(sid, activeStreamId, ...)` calls) keeps it.
     activeStreamId = activeStreamId || ((S.activeStreamId && S.session && S.session.session_id===sid) ? S.activeStreamId : null);
 
+    // The transcript is installed for this sid from here on (fetched messages or
+    // a reattached live turn). Render with `transcriptInstalled` so
+    // renderMessages() does not re-apply its "keep the Loading conversation
+    // placeholder" guard: this render still runs while `_loadingSessionId===sid`
+    // (it is cleared near the end of this function), so a session with zero
+    // messages — a fresh chat restored at cold start — used to leave the
+    // placeholder on screen forever with the empty state above it.
+    const _renderSettledTranscript=()=>renderMessages(Object.assign(
+      {transcriptInstalled:true},
+      sameSessionForceReload?{preserveScroll:true}:{}
+    ));
+
     if(activeStreamId){
       S.busy=true;
       S.activeStreamId=activeStreamId;
@@ -3559,7 +3571,7 @@ async function loadSession(sid){
       updateSendBtn();
       setStatus('');
       setComposerStatus('');
-      syncTopbar();renderMessages(sameSessionForceReload?{preserveScroll:true}:undefined);
+      syncTopbar();_renderSettledTranscript();
       const restoredAnchorScene=activeStreamId&&typeof window!=='undefined'
         ? ((typeof window._renderLiveAnchorActivitySceneForStream==='function'&&window._renderLiveAnchorActivitySceneForStream(activeStreamId, sid))||
           _renderRuntimeJournalAnchorActivityScene(activeStreamId, sid))
@@ -3584,7 +3596,7 @@ async function loadSession(sid){
       setStatus('');
       setComposerStatus('');
       updateQueueBadge(sid);
-      syncTopbar();renderMessages(sameSessionForceReload?{preserveScroll:true}:undefined);
+      syncTopbar();_renderSettledTranscript();
       startApprovalPolling(sid);
       // #9101: idle installs (switch, boot restore, reload, same-session
       // refresh) read the YOLO flag too, not only streaming ones. Not awaited.
