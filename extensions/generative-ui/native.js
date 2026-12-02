@@ -4,6 +4,9 @@
   function boot(info) {
     const port = window.__hermesNativePort;
     delete window.__hermesNativePort;
+    const html = document.documentElement;
+    let viewportWidth = -1;
+    let viewportHeight = -1;
     let lastHeight = -1;
     let logCount = 0;
     const stringify = value => {
@@ -33,7 +36,6 @@
       muted: ['--ui-muted','--muted'], border: ['--ui-border','--border'], accent: ['--ui-accent','--accent'],
     };
     function appearance({theme, appearance}) {
-      const html = document.documentElement;
       html.dataset.theme = theme;
       html.style.colorScheme = theme;
       for (const [source, names] of Object.entries(aliases)) {
@@ -44,15 +46,23 @@
       }
     }
     function measure() {
-      const width = document.documentElement.clientWidth;
-      document.documentElement.style.setProperty('--ui-width', width + 'px');
+      const width = html.clientWidth;
+      // A height-only change is the parent applying our last report. Do not
+      // echo any growth caused by viewport-relative CSS back to the parent.
+      const resizedByParent = viewportWidth === width && viewportHeight !== innerHeight;
+      if (width !== viewportWidth) html.style.setProperty('--ui-width', width + 'px');
+      viewportWidth = width;
+      viewportHeight = innerHeight;
       const body = document.body;
-      const height = Math.ceil(Math.max(body.getBoundingClientRect().height, body.scrollHeight));
+      const box = body.getBoundingClientRect();
+      const margin = parseFloat(getComputedStyle(body).marginBottom) || 0;
+      const height = Math.max(0, Math.ceil(Math.max(box.bottom + margin, box.top + body.scrollHeight) + scrollY));
       if (lastHeight !== height) {
         lastHeight = height;
-        port.postMessage({type:'resize', height});
+        if (!info.inlineFlow || !resizedByParent) port.postMessage({type:'resize', height});
       }
     }
+    if (info.inlineFlow) html.style.setProperty('overflow-y', 'hidden', 'important');
     port.onmessage = ({data}) => { if (data?.type === 'theme') appearance(data); };
     appearance(info);
 
@@ -107,7 +117,7 @@
       measure();
       port.postMessage({type:'ready'});
     }, {once:true});
-    document.documentElement.style.setProperty('--ui-width', innerWidth + 'px');
+    html.style.setProperty('--ui-width', innerWidth + 'px');
   }
 
   function buildFiles(files) {

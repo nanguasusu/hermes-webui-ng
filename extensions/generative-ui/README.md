@@ -86,6 +86,7 @@ The optional screenshot uses the same component renderer and the latest reported
 ## Rendering and browser capabilities
 
 - The extension tracks closed fences in live and historical assistant Markdown. Each slot follows the chat column during resize and retains its own browser frame across stream settlement and transcript rebuilds.
+- In the chat transcript, the iframe grows and shrinks with its document so long visuals scroll with the surrounding reply. Use content-driven vertical layout and reserve scrollable areas for components that need them. The diagnostic screenshot has its own output size limit.
 - HTML executes with the browser's regular DOM, CSS, SVG, Canvas, scripts, timers and animation APIs. The preview has a separate browser origin boundary and cannot read the host WebUI's DOM, cookies, or storage. Published artifacts expose their own 16 KiB, per-chat, per-artifact `localStorage` through the usual methods. Inline previews have transient storage. Native previews run scripts from the generated file, so install the extension only where the operator trusts the agents and data that create visuals.
 - Use percentage widths and `@media` within the preview. `--ui-width` is the frame's current width in pixels. Theme variables include `--ui-background`, `--ui-foreground`, `--ui-muted`, `--ui-border`, and `--ui-accent`. The frame uses the chat font, text color and color scheme.
 - Servers resolve and authorize named resources before supplying them to the preview. The runtime has a separate CSP for these resources and approved external origins.

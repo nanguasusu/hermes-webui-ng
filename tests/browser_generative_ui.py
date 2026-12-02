@@ -283,7 +283,7 @@ document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'
 </script>
 """
     quoted = f"> {FENCE}ui-html\n> <b id=\"quoted\">Quoted example</b>\n> {FENCE}"
-    history = f"Historical preview\n\n{quoted}\n\n{FENCE}ui-html\n{isolation}{FENCE}"
+    history = f"Historical preview\n\n{quoted}\n\n{FENCE}ui-html\n{isolation}{FENCE}\n\nChat below the chart."
     sid = import_session(page, [
         {"role": "user", "content": f"{FENCE}ui-html\n<p>User code</p>\n{FENCE}"},
         {"role": "assistant", "content": None, "tool_calls": [
@@ -331,7 +331,57 @@ document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'
     box = page.locator(CARD).bounding_box()
     assert box and box["x"] >= 0 and box["x"] + box["width"] <= 390
     preview.locator("#grow").click()
-    expect(frame).to_have_css("height", "720px")
+    page.wait_for_function("""() => {
+      const frame = document.querySelector('.hermes-ui-html-card iframe');
+      const slot = document.querySelector('.hermes-ui-html-slot');
+      return frame.offsetHeight > 5000 && slot.offsetHeight === frame.offsetHeight;
+    }""")
+    assert preview.locator("html").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    page.evaluate("""() => {
+      const pane = document.querySelector('#messages');
+      const card = document.querySelector('.hermes-ui-html-card');
+      pane.scrollTop += card.getBoundingClientRect().top - pane.getBoundingClientRect().top - 20;
+    }""")
+    pane = page.locator("#messages")
+    scroll_before = pane.evaluate("el => el.scrollTop")
+    point = pane.bounding_box()
+    page.mouse.move(point["x"] + point["width"] / 2, point["y"] + 200)
+    page.mouse.wheel(0, 420)
+    page.wait_for_function("before => document.querySelector('#messages').scrollTop > before + 50", arg=scroll_before)
+    assert preview.locator("html").evaluate("() => window.scrollY") == 0
+    preview.locator("#no-form span").scroll_into_view_if_needed()
+    expect(preview.locator("#no-form span")).to_be_in_viewport()
+    assert preview.locator("html").evaluate("() => window.scrollY") == 0
+    page.get_by_text("Chat below the chart.", exact=True).scroll_into_view_if_needed()
+    expect(page.get_by_text("Chat below the chart.", exact=True)).to_be_in_viewport()
+
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.wait_for_function("""() => {
+      const frame = document.querySelector('.hermes-ui-html-card iframe');
+      return frame.offsetWidth > 500 && frame.offsetHeight > 5000;
+    }""")
+    assert preview.locator("html").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+
+    # A component sized from the frame's own viewport must not make it grow
+    # perpetually as the viewport catches up to the latest report.
+    preview.locator("#probe").evaluate("el => { el.style.height = 'calc(100vh + 24px)'; }")
+    page.wait_for_function("() => document.querySelector('.hermes-ui-html-card iframe').offsetHeight > 5100")
+    heights = frame.evaluate("""async el => {
+      const samples = [];
+      for (let i = 0; i < 12; i++) {
+        await new Promise(requestAnimationFrame);
+        samples.push(el.offsetHeight);
+      }
+      return samples;
+    }""")
+    assert len(set(heights[-5:])) == 1, heights
+
+    preview.locator("#probe").evaluate("el => el.style.removeProperty('height')")
+    page.wait_for_function("""() => {
+      const frame = document.querySelector('.hermes-ui-html-card iframe');
+      const slot = document.querySelector('.hermes-ui-html-slot');
+      return frame.offsetHeight < 250 && slot.offsetHeight === frame.offsetHeight;
+    }""")
     for theme, skin, font_size in [("dark", "graphite", "large"), ("light", "terracotta", "small")]:
         page.evaluate("""([theme, skin, fontSize]) => {
           const root = document.documentElement;
@@ -362,12 +412,16 @@ document.getElementById('grow').onclick = () => {{ probe.style.height = '5000px'
     page.reload(wait_until="domcontentloaded")
     page.wait_for_function("() => S.session && document.documentElement.dataset.hermesUiHtml")
     expect(page.frame_locator(f"{CARD} iframe").locator("#probe")).to_be_visible()
+    preview.locator("#probe").evaluate("el => { el.style.height = '100000px'; }")
+    expect(card).to_have_count(0)
+    expect(page.locator("#msgInner code.language-ui-html").last).to_be_visible()
 
 
 
 def run_artifact(page, state: Path) -> None:
     from playwright.sync_api import expect
 
+    page.set_viewport_size({"width": 390, "height": 844})
     workspace = state / "workspace"
     workspace.joinpath("map.html").write_text("""
       <button id="points">Pending</button><script src="./map.js"></script>

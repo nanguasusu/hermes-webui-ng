@@ -8,7 +8,9 @@
 
   const liveEvent = 'hermes:live-assistant-markdown';
   const previewUrl = new URL('native.html', document.currentScript.src);
-  previewUrl.searchParams.set('runtime', 'native-1');
+  previewUrl.searchParams.set('runtime', 'native-2');
+  // Reject pathological sizes rather than trapping the reply in an inner scroller.
+  const maxInlineHeight = 65536;
   const projectionSelector = '.assistant-turn[data-role="assistant"] .assistant-segment > .msg-body';
   const sourceAttribute = 'data-hermes-ui-html-source';
   const cards = new Map();
@@ -142,7 +144,7 @@
         const payload = query ? await api('/api/generative-ui/artifact?' + query,
           {signal:card.abort.signal, retries:0, timeoutMs:18000, timeoutToast:false}) : {source:card.source};
         if (frames.has(card)) {
-          card.port.postMessage({type:'render', ...payload, ...themeFields(card.view.body), storage:stored(card)});
+          card.port.postMessage({type:'render', ...payload, ...themeFields(card.view.body), storage:stored(card), inlineFlow:true});
         }
       } catch (error) {
         if (frames.has(card)) failed(card, error.message);
@@ -155,9 +157,13 @@
     } else if (type === 'storage') {
       persist(card, data.values);
     } else if (type === 'resize' && Number.isFinite(height) && height >= 0) {
-      const px = `${Math.min(720, Math.ceil(height))}px`;
-      if (card.frame.style.height !== px) card.frame.style.height = px;
-      if (!card.ready) {
+      if (height > maxInlineHeight) {
+        failed(card, 'Generated content is too tall to display inline.');
+        return;
+      }
+      const px = `${Math.ceil(height)}px`;
+      if (!card.ready || card.frame.style.height !== px) {
+        card.frame.style.height = px;
         card.ready = true;
         scheduleLayout();
       }
