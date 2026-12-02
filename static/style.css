@@ -6174,6 +6174,21 @@ main.main > #mainPlugin{display:none;}
 
 /* ── Session projects ── */
 .session-source-tabs{display:flex;gap:4px;padding:4px 10px 8px;flex-shrink:0;}
+:root .session-list{
+  scrollbar-color:transparent transparent;
+  transition:scrollbar-color .24s ease;
+}
+:root .session-list:is(.session-scrollbar-active,:focus-visible,:has(:focus-visible)){
+  scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent;
+}
+@media (hover:hover) {
+  :root .session-list:hover{
+    scrollbar-color:color-mix(in srgb,var(--muted) 40%,transparent) transparent;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .session-list{transition:none;}
+}
 .session-source-tab{flex:1;min-width:0;border:1px solid var(--border2);border-radius:10px;background:var(--input-bg);color:var(--muted);font-size:10px;font-weight:700;line-height:1.2;padding:5px 6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .15s,color .15s,border-color .15s;}
 .session-source-tab:hover{background:rgba(255,255,255,.08);color:var(--text);}
 .session-source-tab.active{background:var(--accent-bg);color:var(--accent-text);border-color:var(--accent-bg);}
@@ -6505,6 +6520,20 @@ body code[class*="language-"],body pre[class*="language-"],body pre code[class*=
 .msg-role:hover { opacity: 1; }
 .msg-role-name { font-size: 12px; }
 .role-icon { width: 20px; height: 20px; font-size: 9px; }
+.settings-avatar-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.settings-avatar-controls .settings-avatar-preview{margin:0;}
+.settings-avatar-controls .role-icon{width:36px;height:36px;}
+.settings-avatar-hint{margin-top:5px;color:var(--muted);font-size:12px;}
+.settings-avatar-hint:empty{display:none;}
+:root[data-assistant-avatar] .msg-role.assistant > .role-icon.assistant{position:relative;}
+:root[data-assistant-avatar] .msg-role.assistant > .role-icon.assistant::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:1;
+  border-radius:inherit;
+  background:var(--surface) var(--assistant-avatar-image) center / cover no-repeat;
+}
 .msg-tps-inline {
   display: inline-flex;
   align-items: center;

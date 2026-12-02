@@ -69,19 +69,15 @@ def test_unassigned_chip_filter_logic():
 def test_unassigned_chip_only_shown_when_relevant():
     """The Unassigned chip should only render when there are unassigned sessions.
 
-    In the common case where every session is already organized, hiding the
-    chip keeps the project-bar uncluttered. The conditional also keeps the
-    project-bar from rendering at all when there are NO projects AND NO
-    unassigned sessions (e.g. brand-new install with one organized session
-    — though that's vanishingly rare).
+    When project filters are enabled, the bar keeps its project creation button
+    available even for an empty list.
     """
     js = _js()
     assert "const hasUnprojected=_sidebarHasUnprojectedRows(profileFiltered, projectIdFor);" in js, (
         "The render function must compute whether unassigned sessions exist"
     )
-    assert "if(_allProjects.length>0||hasUnprojected){" in js, (
-        "The project-bar must render when EITHER there are real projects OR "
-        "there are unassigned sessions to filter to"
+    assert "if(window._showSidebarProjectFilters){" in js, (
+        "The project bar must respect the appearance setting"
     )
     assert "if(hasUnprojected){" in js, (
         "The Unassigned chip must be conditionally rendered on hasUnprojected"

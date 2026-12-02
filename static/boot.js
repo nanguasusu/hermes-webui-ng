@@ -3986,6 +3986,18 @@ function _applyChatLayout(value){
   _scheduleComposerFit();
 }
 
+function _applyAssistantAvatar(version){
+  const root=document.documentElement;
+  root.toggleAttribute('data-assistant-avatar',Boolean(version));
+  if(!version){
+    root.style.removeProperty('--assistant-avatar-image');
+    return;
+  }
+  const url=new URL('api/settings/assistant-avatar',document.baseURI);
+  url.searchParams.set('v',version);
+  root.style.setProperty('--assistant-avatar-image',`url("${url.href}")`);
+}
+
 function _hydrateChatLayout(settings){
   for(const key of Object.values(_focusComposerKeys)) _focusComposerVisibility[key]=!!settings[key];
   _applyChatLayout(settings.chat_layout);
@@ -4168,7 +4180,9 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._virtualizeTranscript=s.virtualize_transcript===true;
     window._showTps=!!s.show_tps;
     window._fadeTextEffect=!!s.fade_text_effect;
-    window._showCliSessions=s.show_cli_sessions!==false;
+    window._showCliSessions=s.show_cli_sessions===true;
+    window._showSidebarProjectFilters=s.show_sidebar_project_filters===true;
+    _applyAssistantAvatar(s.assistant_avatar_version);
     window._showPreviousMessagingSessions=!!s.show_previous_messaging_sessions;
     window._soundEnabled=!!s.sound_enabled;
     window._notificationsEnabled=!!s.notifications_enabled;
@@ -4338,7 +4352,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._virtualizeTranscript=false;  // settings-load failed: default-OFF (experimental/opt-in) (#4343)
     window._showTps=false;
     window._fadeTextEffect=false;
-    window._showCliSessions=true;  // settings-load failed: mirror the True config default (#3988)
+    window._showCliSessions=false;
     window._soundEnabled=false;
     window._notificationsEnabled=false;
     window._whatsNewSummaryEnabled=false;

@@ -35,7 +35,7 @@ def test_session_source_labels_are_locale_keys_with_number_placeholder():
 def test_cli_filter_keeps_cli_rows_out_of_default_webui_list():
     src = SESSIONS_JS.read_text(encoding="utf-8")
     assert "function _partitionSidebarSessionRows(allMatched, activeSidForSidebar)" in src
-    assert "cliSessionCount" in src
+    assert "if(!window._showCliSessions) _sessionSourceFilter='webui';" in src
     assert "const showCliOnly=_sessionSourceFilter==='cli';" in src
     assert "const webuiProfileFiltered=[];" in src
     assert "const cliProfileFiltered=[];" in src

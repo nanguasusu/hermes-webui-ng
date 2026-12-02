@@ -14744,7 +14744,8 @@ _SETTINGS_DEFAULTS = {
     "virtualize_transcript_optin": False,  # #4343 migration marker: True only once the user explicitly enables virtualize_transcript AFTER the default-off flip. A stored virtualize_transcript=True WITHOUT this marker is a stale pre-flip value and is reset to False on load (force-off-for-everyone migration).
     "show_tps": False,  # show tokens-per-second chip in assistant message headers
     "fade_text_effect": False,  # animate newly streamed words with a lightweight fade-in effect
-    "show_cli_sessions": True,  # merge CLI/TUI/messaging sessions from state.db into the sidebar by default (#3988); established installs are grandfathered OFF by the load_settings backfill
+    "show_cli_sessions": False,  # merge CLI/TUI/messaging sessions into the sidebar when enabled
+    "show_sidebar_project_filters": False,
     "show_claude_code_sessions": True,  # allow filtering Claude Code rows without hiding other imported sources
     "show_cron_sessions": False,  # surface cron sessions in the sidebar (subordinate to show_cli_sessions)
     "show_webhook_sessions": False,  # surface webhook sessions in the sidebar (subordinate to show_cli_sessions)
@@ -15000,26 +15001,6 @@ def load_settings() -> dict:
         ):
             settings["default_message_mode"] = stored.get("busy_input_mode")
         settings.pop("busy_input_mode", None)
-        # Grandfather established installs OFF for show_cli_sessions (#3988).
-        # The default flipped True so NEW users see CLI/TUI/messaging
-        # sessions without hunting for the toggle — but an existing user
-        # who never opted in should not have their sidebar silently change.
-        # Treat the install as established (and pin the old False default)
-        # when show_cli_sessions is absent AND the file already carries
-        # real user state — either onboarding was completed, or some
-        # setting OTHER than a not-yet-completed onboarding flag has been
-        # persisted. Keying on "has saved user state" (not just
-        # onboarding_completed) also covers a CLI-configured user who
-        # tweaked a WebUI setting before running the wizard. A genuinely
-        # new / still-mid-onboarding file falls through to the True default.
-        _established_keys = [
-            k for k in stored
-            if k not in ("show_cli_sessions", "onboarding_completed")
-        ]
-        if "show_cli_sessions" not in stored and (
-            bool(stored.get("onboarding_completed")) or _established_keys
-        ):
-            settings["show_cli_sessions"] = False
         # Force-off-for-everyone migration for virtualize_transcript (#4343).
         # The feature shipped opt-OUT/default-on in #4325, then proved to
         # cause scroll-up flicker on long sessions (variable-height anchor
@@ -15134,6 +15115,7 @@ _SETTINGS_BOOL_KEYS = {
     "show_tps",
     "fade_text_effect",
     "show_cli_sessions",
+    "show_sidebar_project_filters",
     "show_claude_code_sessions",
     "show_cron_sessions",
     "show_webhook_sessions",

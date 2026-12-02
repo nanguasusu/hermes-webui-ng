@@ -18856,8 +18856,16 @@ def handle_get(handler, parsed) -> bool:
             days = 7
         return j(handler, get_provider_cost_history(provider_id, days))
 
+    if parsed.path == "/api/settings/assistant-avatar":
+        from api.assistant_avatar import get_assistant_avatar
+
+        return get_assistant_avatar(handler)
+
     if parsed.path == "/api/settings":
+        from api.assistant_avatar import assistant_avatar_version
+
         settings = load_settings()
+        settings["assistant_avatar_version"] = assistant_avatar_version()
         settings["persisted_speech_keys"] = persisted_speech_settings_keys()
         # Never expose the stored password hash to clients
         settings.pop("password_hash", None)
@@ -22800,6 +22808,11 @@ def handle_post(handler, parsed) -> bool:
             return bad(handler, str(e), 409)
 
     # ── Settings (POST) ──
+    if parsed.path == "/api/settings/assistant-avatar":
+        from api.assistant_avatar import set_assistant_avatar
+
+        return set_assistant_avatar(handler, body)
+
     if parsed.path == "/api/settings":
         from api.auth import (
             create_session,

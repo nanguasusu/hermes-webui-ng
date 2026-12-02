@@ -32,16 +32,12 @@ def test_render_uses_single_pass_partition_helper():
 
     assert "_partitionSidebarSessionRows(allMatched, activeSidForSidebar)" in render_body
     assert "_renderSidebarRowsFromPartition(sidebarPartition)" in render_body
-    assert "const renderedWebuiSessionCount=_serverWebuiSessionCount===null" in render_body
-    assert "const renderedCliSessionCount=_serverCliSessionCount===null" in render_body
+    assert "const webuiCount=_serverWebuiSessionCount===null" in render_body
+    assert "const cliCount=_serverCliSessionCount===null" in render_body
     assert "? _renderSidebarRowsFromRawSessions(webuiSessionsRaw, [...webuiReferenceRaw, ..._scopedSidebarReferenceRows(false, projectIdFor)], rowsById).length" in render_body
     assert "? _renderSidebarRowsFromRawSessions(cliSessionsRaw, [...cliReferenceRaw, ..._scopedSidebarReferenceRows(true, projectIdFor)], rowsById).length" in render_body
     assert ": null;" in render_body
-    assert "null is a deliberate \"not computed\" sentinel" in render_body
-    assert "const webuiSessionTabCount=_sessionSourceTabCount('webui', renderedWebuiSessionCount, renderedCliSessionCount);" in render_body
-    assert "const cliSessionTabCount=_sessionSourceTabCount('cli', renderedWebuiSessionCount, renderedCliSessionCount);" in render_body
-    assert "const count=filter==='cli'?cliSessionTabCount:webuiSessionTabCount;" in render_body
-    assert "const count=filter==='cli'?renderedCliSessionCount:renderedWebuiSessionCount;" not in render_body
+    assert "const count=_sessionSourceTabCount(filter, webuiCount, cliCount);" in render_body
     assert "withMessages.filter(" not in render_body
 
 
@@ -50,7 +46,7 @@ def test_partition_helper_applies_message_source_project_and_archive_gates():
 
     assert "function _sidebarRowHasVisibleMessages(s, activeSidForSidebar)" in SESSIONS_JS
     assert "_sidebarRowHasVisibleMessages(s, activeSidForSidebar)" in block
-    assert "if(_sessionSourceFilter==='cli' && !window._showCliSessions && cliSessionCount===0)" in block
+    assert "if(!window._showCliSessions) _sessionSourceFilter='webui';" in block
     assert "const showCliOnly=_sessionSourceFilter==='cli';" in block
     assert "if(!_showArchived&&s.archived) continue;" in block
     assert "if(s.archived){" in block
@@ -61,17 +57,17 @@ def test_partition_helper_applies_message_source_project_and_archive_gates():
     assert "sessionsRaw: showCliOnly ? cliSessionsRaw : webuiSessionsRaw," in block
 
 
-def test_partition_helper_keeps_raw_source_counts_while_render_owns_visible_counts():
+def test_partition_helper_keeps_source_buckets_while_render_owns_visible_counts():
     render_body = _function_block("renderSessionListFromCache")
 
     assert "webuiSessionCount," not in _partition_block()
-    assert "cliSessionCount," in _partition_block()
     assert "webuiReferenceRaw," in _partition_block()
     assert "cliReferenceRaw," in _partition_block()
     assert "webuiSessionsRaw," in _partition_block()
     assert "cliSessionsRaw," in _partition_block()
-    assert "const renderedWebuiSessionCount=_serverWebuiSessionCount===null" in render_body
-    assert "const renderedCliSessionCount=_serverCliSessionCount===null" in render_body
+    assert "if(window._showCliSessions){" in render_body
+    assert "const webuiCount=_serverWebuiSessionCount===null" in render_body
+    assert "const cliCount=_serverCliSessionCount===null" in render_body
     assert "? _renderSidebarRowsFromRawSessions(webuiSessionsRaw, [...webuiReferenceRaw, ..._scopedSidebarReferenceRows(false, projectIdFor)], rowsById).length" in render_body
     assert "? _renderSidebarRowsFromRawSessions(cliSessionsRaw, [...cliReferenceRaw, ..._scopedSidebarReferenceRows(true, projectIdFor)], rowsById).length" in render_body
     assert "function _countRenderedSidebarRowsFromRawSessions" not in SESSIONS_JS

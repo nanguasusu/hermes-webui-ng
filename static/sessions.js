@@ -3868,6 +3868,13 @@ function _setActiveProjectFilter(projectId) {
   void renderSessionList({deferWhileInteracting:false});
 }
 
+function _setSidebarProjectFiltersVisible(visible) {
+  if (visible === window._showSidebarProjectFilters) return;
+  window._showSidebarProjectFilters = visible;
+  if (!visible && _activeProject) _setActiveProjectFilter(null);
+  else renderSessionListFromCache();
+}
+
 function _setSessionSourceFilter(filter) {
   const next = filter === 'cli' ? 'cli' : 'webui';
   if (_sessionSourceFilter === next) return;
@@ -10233,11 +10240,20 @@ function _scheduleSessionVirtualizedRender(){
   });
 }
 
+let _sessionScrollbarHideTimer;
+function _pulseSessionListScrollbar(event){
+  const list=event.currentTarget;
+  list.classList.add('session-scrollbar-active');
+  clearTimeout(_sessionScrollbarHideTimer);
+  _sessionScrollbarHideTimer=setTimeout(()=>list.classList.remove('session-scrollbar-active'),650);
+}
+
 function _ensureSessionVirtualScrollHandler(list){
   if(!list) return;
   if(_sessionVirtualScrollList===list) return;
   if(_sessionVirtualScrollList){
     _sessionVirtualScrollList.removeEventListener('scroll', _scheduleSessionVirtualizedRender);
+    _sessionVirtualScrollList.removeEventListener('scroll', _pulseSessionListScrollbar);
     _sessionVirtualScrollList.removeEventListener('pointerdown', _markSessionListPointerDown);
     _sessionVirtualScrollList.removeEventListener('pointerup', _markSessionListPointerUp);
     _sessionVirtualScrollList.removeEventListener('pointercancel', _markSessionListPointerUp);
@@ -10245,6 +10261,7 @@ function _ensureSessionVirtualScrollHandler(list){
   }
   _sessionVirtualScrollList=list;
   list.addEventListener('scroll', _scheduleSessionVirtualizedRender, {passive:true});
+  list.addEventListener('scroll', _pulseSessionListScrollbar, {passive:true});
   list.addEventListener('pointerdown', _markSessionListPointerDown, {passive:true});
   list.addEventListener('pointerup', _markSessionListPointerUp, {passive:true});
   list.addEventListener('pointercancel', _markSessionListPointerUp, {passive:true});
@@ -10539,7 +10556,6 @@ function _partitionSidebarSessionRows(allMatched, activeSidForSidebar){
   // #8141: one memo per partition pass so the derived display bucket is
   // resolved once per lineage instead of once per consumer.
   const displayBucketMemo=new Map();
-  let cliSessionCount=0;
   const webuiProfileFiltered=[];
   const cliProfileFiltered=[];
   const webuiReferenceRaw=[];
@@ -10555,7 +10571,6 @@ function _partitionSidebarSessionRows(allMatched, activeSidForSidebar){
     // instead of landing in the WebUI bucket where it inflated the badge but
     // never rendered. Raw source / read_only / ownership flags are untouched.
     const isCli=_sidebarDisplayBucketIsCli(s, rowsById, displayBucketMemo);
-    if(isCli) cliSessionCount++;
     if(s.default_hidden&&!(_activeProject&&_activeProject!==NO_PROJECT_FILTER&&s.project_id===_activeProject)) continue;
     const profileFiltered=isCli ? cliProfileFiltered : webuiProfileFiltered;
     const referenceRaw=isCli ? cliReferenceRaw : webuiReferenceRaw;
@@ -10575,13 +10590,10 @@ function _partitionSidebarSessionRows(allMatched, activeSidForSidebar){
     if(!_showArchived&&s.archived) continue;
     sessionsRaw.push(s);
   }
-  if(_sessionSourceFilter==='cli' && !window._showCliSessions && cliSessionCount===0){
-    _sessionSourceFilter='webui';
-  }
+  if(!window._showCliSessions) _sessionSourceFilter='webui';
   const showCliOnly=_sessionSourceFilter==='cli';
   const serverArchivedCount=showCliOnly?_archivedCliCount:_archivedWebuiCount;
   return {
-    cliSessionCount,
     profileFiltered: showCliOnly ? cliProfileFiltered : webuiProfileFiltered,
     sessionsRaw: showCliOnly ? cliSessionsRaw : webuiSessionsRaw,
     archivedCount: Math.max(showCliOnly ? cliArchivedCount : webuiArchivedCount, Number(serverArchivedCount||0)),
@@ -10909,7 +10921,6 @@ function renderSessionListFromCache(){
   const allMatched=_ensureActiveSessionRowPresent(searchMatches,sidebarRows);
   const sidebarPartition=_partitionSidebarSessionRows(allMatched, activeSidForSidebar);
   const {
-    cliSessionCount,
     profileFiltered,
     sessionsRaw,
     archivedCount,
@@ -10921,18 +10932,6 @@ function renderSessionListFromCache(){
     rowsById,
   }=sidebarPartition;
   const sessions=_renderSidebarRowsFromPartition(sidebarPartition);
-  // Server-provided source bucket counts are authoritative for the current
-  // payload. When present, skip the expensive cross-bucket render/count pass;
-  // null is a deliberate "not computed" sentinel consumed only by
-  // _sessionSourceTabCount's fallback path below.
-  const renderedWebuiSessionCount=_serverWebuiSessionCount===null
-    ? _renderSidebarRowsFromRawSessions(webuiSessionsRaw, [...webuiReferenceRaw, ..._scopedSidebarReferenceRows(false, projectIdFor)], rowsById).length
-    : null;
-  const renderedCliSessionCount=_serverCliSessionCount===null
-    ? _renderSidebarRowsFromRawSessions(cliSessionsRaw, [...cliReferenceRaw, ..._scopedSidebarReferenceRows(true, projectIdFor)], rowsById).length
-    : null;
-  const webuiSessionTabCount=_sessionSourceTabCount('webui', renderedWebuiSessionCount, renderedCliSessionCount);
-  const cliSessionTabCount=_sessionSourceTabCount('cli', renderedWebuiSessionCount, renderedCliSessionCount);
   _syncSidebarExpansionForActiveSession(sessions, activeSidForSidebar);
   const list=$('sessionList');
   const animateRefresh=_sessionListRefreshAnimationPending;
@@ -10975,11 +10974,18 @@ function renderSessionListFromCache(){
     const note=_renderSessionListLoadErrorNote();
     if(note) list.appendChild(note);
   }
-  if(window._showCliSessions || cliSessionCount>0){
+  if(window._showCliSessions){
+    // Count rendered rows only when the server does not supply a tab count.
+    const webuiCount=_serverWebuiSessionCount===null
+      ? _renderSidebarRowsFromRawSessions(webuiSessionsRaw, [...webuiReferenceRaw, ..._scopedSidebarReferenceRows(false, projectIdFor)], rowsById).length
+      : null;
+    const cliCount=_serverCliSessionCount===null
+      ? _renderSidebarRowsFromRawSessions(cliSessionsRaw, [...cliReferenceRaw, ..._scopedSidebarReferenceRows(true, projectIdFor)], rowsById).length
+      : null;
     const sourceTabs=document.createElement('div');
     sourceTabs.className='session-source-tabs';
     for(const filter of ['webui','cli']){
-      const count=filter==='cli'?cliSessionTabCount:webuiSessionTabCount;
+      const count=_sessionSourceTabCount(filter, webuiCount, cliCount);
       const btn=document.createElement('button');
       btn.type='button';
       btn.className='session-source-tab'+(_sessionSourceFilter===filter?' active':'');
@@ -10990,10 +10996,8 @@ function renderSessionListFromCache(){
     }
     list.appendChild(sourceTabs);
   }
-  // Project filter bar — show when there are real projects OR there are
-  // unassigned sessions (so the Unassigned chip has something to filter to).
-  const hasUnprojected=_sidebarHasUnprojectedRows(profileFiltered, projectIdFor);
-  if(_allProjects.length>0||hasUnprojected){
+  if(window._showSidebarProjectFilters){
+    const hasUnprojected=_sidebarHasUnprojectedRows(profileFiltered, projectIdFor);
     const bar=document.createElement('div');
     bar.className='project-bar';
     // "All" chip

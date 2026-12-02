@@ -9494,6 +9494,7 @@ function _appearancePayloadFromUi(){
     render_user_markdown: !!($('settingsRenderUserMarkdown')||{}).checked,
     large_text_paste_as_attachment: !!($('settingsLargeTextPasteAsAttachment')||{}).checked,
     project_quick_create_buttons: !!($('settingsProjectQuickCreate')||{}).checked,
+    show_sidebar_project_filters: !!($('settingsShowSidebarProjectFilters')||{}).checked,
     ..._structuredCodeViewFromUi(),
     show_titlebar_profile: !!($('settingsShowTitlebarProfile')||{}).checked,
     worklog_details_expanded_default: worklogDetailsExpanded,
@@ -9503,6 +9504,40 @@ function _appearancePayloadFromUi(){
     hidden_tabs: _getHiddenTabs(),
     tab_order: _getTabOrder(),
   };
+}
+
+function _syncAssistantAvatarControls(version){
+  _applyAssistantAvatar(version);
+  $('settingsAssistantAvatarPreview').textContent=(window._botName||'Hermes').charAt(0).toUpperCase();
+  $('settingsResetAssistantAvatar').disabled=!version;
+}
+
+async function _saveAssistantAvatar(file){
+  const upload=$('settingsUploadAssistantAvatar');
+  const reset=$('settingsResetAssistantAvatar');
+  const status=$('settingsAssistantAvatarStatus');
+  if(file?.size>2*1024*1024){
+    status.textContent=t('settings_assistant_avatar_formats');
+    return;
+  }
+  upload.disabled=reset.disabled=true;
+  status.textContent=t('settings_autosave_saving');
+  try{
+    const image=file?await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result.split(',')[1]);
+      reader.onerror=()=>reject(reader.error);
+      reader.readAsDataURL(file);
+    }):null;
+    const saved=await api('/api/settings/assistant-avatar',{method:'POST',body:JSON.stringify({image}),retries:0});
+    _syncAssistantAvatarControls(saved.assistant_avatar_version);
+    status.textContent=t('settings_autosave_saved');
+  }catch(error){
+    reset.disabled=!document.documentElement.hasAttribute('data-assistant-avatar');
+    status.textContent=t('settings_assistant_avatar_failed');
+  }finally{
+    upload.disabled=false;
+  }
 }
 
 function _syncChatActivityDisplayModeControl(mode){
@@ -10059,6 +10094,13 @@ function _schedulePreferencesAutosave(){
 async function _autosavePreferencesSettings(payload){
   try{
     const saved=await _enqueueSettingsPost({method:'POST',body:JSON.stringify(payload)});
+    if(payload.show_cli_sessions!==undefined && saved.show_cli_sessions!==window._showCliSessions){
+      window._showCliSessions=saved.show_cli_sessions;
+      if(window._showCliSessions) startGatewaySSE();
+      else stopGatewaySSE();
+      if(!window._showCliSessions && _sessionSourceFilter==='cli') _setSessionSourceFilter('webui');
+      else void renderSessionList({deferWhileInteracting:false});
+    }
     if(payload&&payload.screen_reader_mode!==undefined){
       setScreenReaderMode(saved&&saved.screen_reader_mode);
     }
@@ -10457,6 +10499,22 @@ async function loadSettingsPanel(){
       };
     }
     _hydrateChatLayout(settings);
+    const projectFilters=$('settingsShowSidebarProjectFilters');
+    projectFilters.checked=settings.show_sidebar_project_filters===true;
+    _setSidebarProjectFiltersVisible(projectFilters.checked);
+    projectFilters.onchange=()=>{
+      _setSidebarProjectFiltersVisible(projectFilters.checked);
+      _scheduleAppearanceAutosave();
+    };
+    const avatarFile=$('settingsAssistantAvatarFile');
+    _syncAssistantAvatarControls(settings.assistant_avatar_version);
+    $('settingsUploadAssistantAvatar').onclick=()=>avatarFile.click();
+    $('settingsResetAssistantAvatar').onclick=()=>_saveAssistantAvatar(null);
+    avatarFile.onchange=()=>{
+      const file=avatarFile.files[0];
+      avatarFile.value='';
+      if(file) void _saveAssistantAvatar(file);
+    };
     const chatLayout=$('settingsChatLayout');
     chatLayout.onchange=()=>{
       _applyChatLayout(chatLayout.value);
@@ -10712,7 +10770,7 @@ async function loadSettingsPanel(){
     const apiRedactCb=$('settingsApiRedact');
     if(apiRedactCb){apiRedactCb.checked=settings.api_redact_enabled!==false;apiRedactCb.addEventListener('change',_schedulePreferencesAutosave,{once:false});}
     const showCliCb=$('settingsShowCliSessions');
-    if(showCliCb){showCliCb.checked=settings.show_cli_sessions!==false;showCliCb.addEventListener('change',_schedulePreferencesAutosave,{once:false});}
+    if(showCliCb) showCliCb.checked=settings.show_cli_sessions===true;
     const showClaudeCodeCb=$('settingsShowClaudeCodeSessions');
     if(showClaudeCodeCb){
       showClaudeCodeCb.checked=!!settings.show_claude_code_sessions;
@@ -13541,6 +13599,7 @@ function _applySavedSettingsUi(saved, body, opts){
   }
   window._largeTextPasteAsAttachment=body.large_text_paste_as_attachment!==false;
   window._projectQuickCreate=!!body.project_quick_create_buttons;
+  _setSidebarProjectFiltersVisible(body.show_sidebar_project_filters===true);
   if(Object.prototype.hasOwnProperty.call(body,'structured_code_default_view')){
     _applyStructuredCodeViewSettings(body.structured_code_default_view,body.structured_code_auto_tree_lines,false);
   }
@@ -14247,6 +14306,7 @@ async function saveSettings(andClose){
   body.render_user_markdown=!!($('settingsRenderUserMarkdown')||{}).checked;
   body.large_text_paste_as_attachment=!!($('settingsLargeTextPasteAsAttachment')||{}).checked;
   body.project_quick_create_buttons=!!($('settingsProjectQuickCreate')||{}).checked;
+  body.show_sidebar_project_filters=$('settingsShowSidebarProjectFilters').checked;
   Object.assign(body,_structuredCodeViewFromUi());
   Object.assign(body,_composerControlVisibilityPayload());
   body.composer_control_order=_getComposerControlOrder();

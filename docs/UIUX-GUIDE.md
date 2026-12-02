@@ -178,6 +178,17 @@ reasoning. Saved prompts, microphone, and voice mode have independent visibility
 in Focus and can be restored in the existing chat footer settings. Standard
 keeps its own visibility choices.
 
+The chat sidebar starts with WebUI sessions. **Settings → Preferences → Show
+non-WebUI sessions** enables the WebUI/CLI tabs. The project filter and creation
+row is available under **Settings → Appearance → Show project filters in the
+sidebar**. The session scrollbar fades after scrolling and stays visible while
+hovering over the list or navigating it by keyboard.
+
+Use **Settings → Appearance → Hermes avatar** to upload a PNG, JPEG, GIF, or
+WebP up to 2 MB. The uploaded avatar applies to assistant replies across this
+WebUI instance. **Restore avatar** restores the original avatar, including
+any image supplied by an installed extension.
+
 ### Composer sizing
 
 The composer grows with its content up to a 200px cap. Where the browser supports

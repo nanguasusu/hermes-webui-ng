@@ -95,7 +95,6 @@ function renderFor(filter, rows, refs, project){
   return {
     cliRaw: part.cliSessionsRaw.map(s => s.session_id).sort(),
     webuiRaw: part.webuiSessionsRaw.map(s => s.session_id).sort(),
-    cliCount: part.cliSessionCount,
     top, children,
     childFlags: (part.sessionsRaw.find(s => s.session_id === 'cli_sub1') || {}).read_only,
     childCliFlag: (part.sessionsRaw.find(s => s.session_id === 'cli_sub1') || {}).is_cli_session,
@@ -806,12 +805,11 @@ global._allSessions = [archP, archC];
 global._sidebarReferenceSessions = [];
 const part = _partitionSidebarSessionRows([archC], null);
 console.log(JSON.stringify({ webui: part.webuiSessionsRaw.map(s=>s.session_id),
-  cli: part.cliSessionsRaw.map(s=>s.session_id), cliCount: part.cliSessionCount }));
+  cli: part.cliSessionsRaw.map(s=>s.session_id) }));
 """)
     assert out["cli"] == ["arch_c"], (
         f"the searched child must keep its parent's CLI bucket: {out}")
     assert out["webui"] == [], out
-    assert out["cliCount"] == 1, out
 
 
 def test_client_search_without_cached_parent_keeps_own_bucket():
