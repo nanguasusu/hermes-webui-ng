@@ -125,7 +125,12 @@ def run_fresh_chat(page, base, state):
       document.documentElement.dataset.skin = saved.skin;
     }""")
     _layout(page, "focus")
-    expect(page.locator("#emptyState h2")).to_be_visible()
+    heading = page.locator("#emptyState h2")
+    expect(heading).to_be_visible()
+    heading.dblclick()
+    assert page.evaluate("window.getSelection().toString()") == ""
+    expect(heading).to_have_css("cursor", "default")
+    expect(heading).to_have_css("caret-color", "rgba(0, 0, 0, 0)")
     _snapshot(page, "new-chat-desktop")
     _assert_fresh_chat_centered(page)
 
@@ -165,6 +170,8 @@ def run_fresh_chat(page, base, state):
     editor = page.locator("#msg")
     original_editor = editor.element_handle()
     editor.fill(opening)
+    editor.press("ControlOrMeta+a")
+    assert editor.evaluate("el => el.selectionStart === 0 && el.selectionEnd === el.value.length")
     _assert_fresh_chat_centered(page)
     page.locator("#btnSend").click()
     expect(page.get_by_text(answer, exact=True)).to_be_visible()
