@@ -42,25 +42,25 @@ from tests._pytest_port import BASE  # noqa: E402  (port comes from conftest)
 def test_accept_language_picks_the_highest_quality_tag():
     from api.routes import _login_locale_from_accept_language
 
-    assert _login_locale_from_accept_language("fr-CA,fr;q=0.9,en;q=0.8") == "fr"
-    assert _login_locale_from_accept_language("ja;q=0.4, de;q=0.9") == "de"
+    assert _login_locale_from_accept_language("zh-CN,en;q=0.8") == "zh"
+    assert _login_locale_from_accept_language("en;q=0.4, zh;q=0.9") == "zh"
 
 
 def test_accept_language_falls_through_to_a_lower_quality_tag():
     from api.routes import _login_locale_from_accept_language
 
     # The first entry is unknown, so the parser must keep walking.
-    assert _login_locale_from_accept_language("xx-YY, ja, en;q=0.1") == "ja"
+    assert _login_locale_from_accept_language("xx-YY, zh, en;q=0.1") == "zh"
 
 
 def test_accept_language_handles_aliases_and_quoted_tags():
     from api.routes import _login_locale_from_accept_language
 
-    assert _login_locale_from_accept_language("zh-TW") == "zh-Hant"
+    assert _login_locale_from_accept_language("zh-TW") == "zh"
     assert _login_locale_from_accept_language("zh-Hans-CN") == "zh"
-    assert _login_locale_from_accept_language('"pt-BR"') == "pt"
+    assert _login_locale_from_accept_language('"zh-CN"') == "zh"
     assert _login_locale_from_accept_language("en-GB") == "en"
-    assert _login_locale_from_accept_language("fr_CA") == "fr"
+    assert _login_locale_from_accept_language("zh_CN") == "zh"
 
 
 def test_accept_language_returns_none_for_absent_or_unknown():
@@ -71,7 +71,7 @@ def test_accept_language_returns_none_for_absent_or_unknown():
     assert _login_locale_from_accept_language("*") is None
     assert _login_locale_from_accept_language("xx-YY, zz") is None
     # q=0 means "not acceptable" — it must not win the sort.
-    assert _login_locale_from_accept_language("fr;q=0, en") == "en"
+    assert _login_locale_from_accept_language("zh;q=0, en") == "en"
 
 
 # ── 2. End-to-end against the live test server ──────────────────────────────
@@ -135,10 +135,10 @@ def test_fresh_install_login_page_follows_the_browser_language():
         # Fresh-install state: nothing chosen yet.
         _set_language_on_disk(None)
 
-        html, status = _get_login("fr-CA,fr;q=0.9,en;q=0.8")
+        html, status = _get_login("zh-CN,en;q=0.8")
         assert status == 200
-        assert 'lang="fr-FR"' in html
-        assert "Se connecter" in html
+        assert 'lang="zh-CN"' in html
+        assert "登录" in html
     finally:
         _set_language_on_disk(prev)
 
@@ -174,9 +174,9 @@ def test_explicit_language_setting_still_overrides_accept_language():
     assert status == 200
     prev = settings.get("language")
     try:
-        _post_settings({"language": "ja"})
-        html, status = _get_login("fr-CA")
+        _post_settings({"language": "zh"})
+        html, status = _get_login("en-US")
         assert status == 200
-        assert 'lang="ja-JP"' in html
+        assert 'lang="zh-CN"' in html
     finally:
         _set_language_on_disk(prev)

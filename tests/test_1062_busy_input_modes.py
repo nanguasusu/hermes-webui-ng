@@ -514,17 +514,17 @@ class TestI18nKeys:
         "settings_default_message_mode_steer",
     ]
 
-    def test_each_key_appears_at_least_six_times(self):
-        """Each key should appear once per locale (en, ru, es, de, zh, zh-Hant) = 6 occurrences minimum."""
+    def test_each_key_appears_in_every_locale(self):
+        """Each key must appear once per bundled locale (en, zh)."""
         for key in self.REQUIRED_KEYS:
             count = I18N_JS.count(f"{key}:")
-            assert count >= 6, (
-                f"i18n key {key!r} appears {count} times; expected ≥6 (one per locale block)"
+            assert count >= 2, (
+                f"i18n key {key!r} appears {count} times; expected ≥2 (one per locale block)"
             )
 
     def test_key_count_total(self):
-        """17 keys × 6 locales = 102 minimum occurrences across the file."""
+        """17 keys × 2 locales = 34 minimum occurrences across the file."""
         total = sum(I18N_JS.count(f"{key}:") for key in self.REQUIRED_KEYS)
-        assert total >= 17 * 6, (
-            f"Total i18n occurrences = {total}; expected ≥ {17*6}"
+        assert total >= 17 * 2, (
+            f"Total i18n occurrences = {total}; expected ≥ {17*2}"
         )

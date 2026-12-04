@@ -188,17 +188,17 @@ class TestFontSizeI18nCoverage:
     def test_font_size_small_key_in_all_locales(self):
         src = _read("static/i18n.js")
         count = src.count("font_size_small")
-        assert count >= 6, f"font_size_small must appear in all 6 locales, found {count}"
+        assert count >= 2, f"font_size_small must appear in both locales, found {count}"
 
     def test_font_size_large_key_in_all_locales(self):
         src = _read("static/i18n.js")
         count = src.count("font_size_large")
-        assert count >= 6, f"font_size_large must appear in all 6 locales, found {count}"
+        assert count >= 2, f"font_size_large must appear in both locales, found {count}"
 
     def test_font_size_extra_large_key_in_all_locales(self):
         src = _read("static/i18n.js")
         count = src.count("font_size_xlarge")
-        assert count >= 6, f"font_size_xlarge must appear in all locales, found {count}"
+        assert count >= 2, f"font_size_xlarge must appear in all locales, found {count}"
 
 
 class TestFontSizeSettingsValidation:

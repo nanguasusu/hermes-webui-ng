@@ -194,7 +194,7 @@ class TestTheCborReader:
         value = passkeys._cbor_loads(_NESTED_X5C)
 
         assert value["attStmt"]["x5c"] == [b"cert", b"chain"]
-        assert passkeys._CBOR_MAX_DEPTH >= 8
+        assert passkeys._CBOR_MAX_DEPTH >= 15
 
     def test_what_it_read_before_is_read_the_same(self):
         from api.passkeys import _cbor_loads

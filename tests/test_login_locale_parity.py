@@ -260,14 +260,16 @@ def test_every_i18n_locale_has_login_locale_entry():
 
 
 def test_login_locale_count_matches_or_exceeds_floor():
-    """_LOGIN_LOCALE must contain at least the 10 launch locales (en, it, es, de, ru, zh, zh-Hant, ja, pt, ko)."""
+    """_LOGIN_LOCALE ships only the locales this deployment actually uses.
+
+    The bundle was trimmed to Chinese + English; every other block was dead
+    weight on the login page's first paint.
+    """
     login = _load_login_locale()
-    assert len(login) >= 10, f"_LOGIN_LOCALE shrank: only {len(login)} entries"
-    for k in ("en", "it", "es", "de", "ru", "zh", "zh-Hant", "ja", "pt", "ko"):
-        assert k in login, f"_LOGIN_LOCALE missing core locale {k!r}"
+    assert set(login) == {"en", "zh"}, f"unexpected locales: {sorted(login)}"
 
 
-@pytest.mark.parametrize("loc_key", ["en", "es", "de", "ru", "zh", "zh-Hant", "ja", "pt", "ko", "pl"])
+@pytest.mark.parametrize("loc_key", ["en", "zh"])
 def test_login_locale_entry_well_formed(loc_key: str):
     """Each _LOGIN_LOCALE entry must have all required sub-keys and non-empty string values."""
     login = _load_login_locale()
@@ -285,20 +287,17 @@ def test_login_locale_resolver_handles_new_locales():
     sys.path.insert(0, str(REPO))
     from api.routes import _resolve_login_locale_key
 
-    assert _resolve_login_locale_key("ja") == "ja"
-    assert _resolve_login_locale_key("ja-JP") == "ja"
-    assert _resolve_login_locale_key("ja_JP") == "ja"
-    assert _resolve_login_locale_key("pt") == "pt"
-    assert _resolve_login_locale_key("pt-BR") == "pt"
-    assert _resolve_login_locale_key("pt-PT") == "pt"
-    assert _resolve_login_locale_key("ko") == "ko"
-    assert _resolve_login_locale_key("ko-KR") == "ko"
-    assert _resolve_login_locale_key("pl") == "pl"
-    assert _resolve_login_locale_key("pl-PL") == "pl"
-    assert _resolve_login_locale_key("pl_PL") == "pl"
-    assert _resolve_login_locale_key("fr") == "fr"
-    assert _resolve_login_locale_key("fr-FR") == "fr"
-    assert _resolve_login_locale_key("fr-CA") == "fr"
+    # Locales that are no longer bundled must fall back to English, and every
+    # Chinese variant must land on the single zh bundle.
+    assert _resolve_login_locale_key("ja") == "en"
+    assert _resolve_login_locale_key("ja-JP") == "en"
+    assert _resolve_login_locale_key("pt-BR") == "en"
+    assert _resolve_login_locale_key("ko-KR") == "en"
+    assert _resolve_login_locale_key("pl") == "en"
+    assert _resolve_login_locale_key("fr-CA") == "en"
+    assert _resolve_login_locale_key("zh-CN") == "zh"
+    assert _resolve_login_locale_key("zh-TW") == "zh"
+    assert _resolve_login_locale_key("zh-Hant") == "zh"
     # Unknown locale still falls back to en.
     assert _resolve_login_locale_key("xx-YY") == "en"
 
@@ -313,7 +312,7 @@ def _value_of(seg: str, key: str) -> str | None:
     return None
 
 
-@pytest.mark.parametrize("loc_key", ["es", "de", "ru", "zh", "zh-Hant", "ja", "pt", "ko", "pl"])
+@pytest.mark.parametrize("loc_key", ["zh"])
 def test_login_flow_keys_are_translated(loc_key: str):
     """Login/sign-out/password keys in static/i18n.js must NOT equal the English value.
 
@@ -354,7 +353,7 @@ SESSION_MANAGEMENT_KEYS = (
 )
 
 
-@pytest.mark.parametrize("loc_key", ["en", "es", "de", "ru", "zh", "zh-Hant", "ja", "pt", "ko", "pl"])
+@pytest.mark.parametrize("loc_key", ["en", "zh"])
 def test_session_management_keys_present(loc_key: str):
     """Every locale block must define all session-management keys (no fallback to English)."""
     seg = _i18n_locale_block(loc_key)

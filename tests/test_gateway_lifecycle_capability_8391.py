@@ -982,7 +982,7 @@ def test_health_banner_hides_restart_button_unless_gateway_is_managed():
 
 
 def test_gateway_external_managed_copy_exists_in_every_locale():
-    assert I18N_JS.count("gateway_external_managed:") == 15
+    assert I18N_JS.count("gateway_external_managed:") == 2
 
 
 # ── follow-up D: loopback Gateway with no ownership proof yet ─────────────

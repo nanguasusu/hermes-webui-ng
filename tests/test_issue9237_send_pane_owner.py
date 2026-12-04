@@ -47,7 +47,7 @@ DEFAULT_TITLE_SRC = _cut(
 # are asserted as rendered (the whole en block is too long for `node -e`).
 I18N_JS = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
 _EN_START = I18N_JS.index("  en: {")
-_EN_BLOCK = I18N_JS[_EN_START:I18N_JS.index("\n  it: {", _EN_START)]
+_EN_BLOCK = I18N_JS[_EN_START:I18N_JS.index("\n  zh: {", _EN_START)]
 EN_LOCALE_SRC = (
     "const LOCALES = {en: {\n"
     + "\n".join(line for line in _EN_BLOCK.splitlines() if line.startswith("    send_offscreen_"))
