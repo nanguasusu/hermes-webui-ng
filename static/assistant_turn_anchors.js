@@ -179,6 +179,7 @@
   }
 
   function _activityDisplayMode(value){
+    if(value==='dynamic_stream') return 'transparent_stream';
     return value==='transparent_stream'||value==='compact_worklog'||value==='hide_all_activity'
       ? value
       : 'compact_worklog';

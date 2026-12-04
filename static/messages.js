@@ -3434,7 +3434,8 @@ function attachLiveStream(activeSid, streamId, uploaded=[], options={}){
     return Number.isFinite(seq)&&seq>0?seq:1;
   }
   function _anchorSceneActiveMode(){
-    const normalize=value=>value==='transparent_stream'||value==='compact_worklog'||value==='hide_all_activity'?value:'';
+    const normalize=value=>value==='dynamic_stream'?'transparent_stream'
+      : (value==='transparent_stream'||value==='compact_worklog'||value==='hide_all_activity'?value:'');
     if(typeof window!=='undefined'){
       if(typeof window.chatActivityMode==='function'){
         try{

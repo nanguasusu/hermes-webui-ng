@@ -4261,10 +4261,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._whatsNewSummaryEnabled=!!s.whats_new_summary_enabled;
     window._showThinking=s.show_thinking!==false;
     window._simplifiedToolCalling=true;
-    window._chatActivityDisplayMode=s.chat_activity_display_mode==='transparent_stream'||s.chat_activity_display_mode==='hide_all_activity'
-      ? s.chat_activity_display_mode
-      : 'compact_worklog';
-    window._transparentStream=window._chatActivityDisplayMode==='transparent_stream';
+    _setChatActivityDisplayMode(s.chat_activity_display_mode);
     window._transparentEventTimestamps=s.transparent_stream_event_timestamps!==false;
     if(typeof setScreenReaderMode==='function') setScreenReaderMode(s.screen_reader_mode);
     window._terminalAutoExpandOnOutput=!!s.terminal_auto_expand_on_output;
@@ -4428,8 +4425,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._whatsNewSummaryEnabled=false;
     window._showThinking=true;
     window._simplifiedToolCalling=true;
-    window._chatActivityDisplayMode='compact_worklog';
-    window._transparentStream=false;
+    _setChatActivityDisplayMode('compact_worklog');
     window._transparentEventTimestamps=true;
     window._terminalAutoExpandOnOutput=false;
     window._workspaceTodosTab=false;

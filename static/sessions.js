@@ -2360,6 +2360,7 @@ async function newSession(flash, options={}){
     S.toolCalls=[];
     _messagesTruncated=false;
     _oldestIdx=0;
+    if(typeof _setDynamicRunStep==='function') _setDynamicRunStep('');
     clearLiveToolCards();
     // Chat-header/rail "+" (btnNewChat) with an active project filter applies
     // that project's bindings (default workspace / model) exactly
@@ -2847,6 +2848,7 @@ async function loadSession(sid){
   const _loadGeneration = ++_loadSessionGeneration;
   const _isCurrentLoad = () => _loadingSessionId === sid && _loadSessionGeneration === _loadGeneration;
   _loadingSessionId = sid;
+  if(currentSid!==sid&&typeof _setDynamicRunStep==='function') _setDynamicRunStep('');
   // #8701: the INFLIGHT entry (and its stream) before this load's first await.
   // A send during the awaits replaces or re-points it; the other-stream prompt
   // skip below then must not apply to the new turn's prompt.

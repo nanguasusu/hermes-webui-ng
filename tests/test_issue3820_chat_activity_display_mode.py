@@ -68,7 +68,7 @@ def test_chat_activity_display_mode_defaults_to_compact_worklog(monkeypatch, tmp
     assert loaded["chat_activity_display_mode"] == "compact_worklog"
 
 
-def test_chat_activity_display_mode_persists_transparent_stream_hide_all_activity_and_rejects_invalid(monkeypatch, tmp_path):
+def test_chat_activity_display_mode_persists_supported_modes_and_rejects_invalid(monkeypatch, tmp_path):
     import api.config as config
 
     settings_path = tmp_path / "settings.json"
@@ -77,6 +77,10 @@ def test_chat_activity_display_mode_persists_transparent_stream_hide_all_activit
     saved = config.save_settings({"chat_activity_display_mode": "transparent_stream"})
     assert saved["chat_activity_display_mode"] == "transparent_stream"
     assert json.loads(settings_path.read_text(encoding="utf-8"))["chat_activity_display_mode"] == "transparent_stream"
+
+    saved = config.save_settings({"chat_activity_display_mode": "dynamic_stream"})
+    assert saved["chat_activity_display_mode"] == "dynamic_stream"
+    assert config.load_settings()["chat_activity_display_mode"] == "dynamic_stream"
 
     saved = config.save_settings({"chat_activity_display_mode": "hide_all_activity"})
     assert saved["chat_activity_display_mode"] == "hide_all_activity"
@@ -101,22 +105,22 @@ def test_transparent_stream_event_timestamps_default_true_and_persist_boolean(mo
     assert json.loads(settings_path.read_text(encoding="utf-8"))["transparent_stream_event_timestamps"] is False
 
 
-def test_chat_activity_display_mode_supports_three_values():
+def test_chat_activity_display_mode_supports_four_values():
     assert "function chatActivityMode()" in UI_JS
     assert "function isTransparentStream()" in UI_JS
     assert "function isFinalAnswerOnlyMode()" in UI_JS
     assert "function isCompactWorklogMode()" in UI_JS
     assert "chatActivityMode()==='transparent_stream'" in UI_JS
     assert "chatActivityMode()==='hide_all_activity'" in UI_JS
-    assert "window._chatActivityDisplayMode" in BOOT_JS
+    assert "_setChatActivityDisplayMode(s.chat_activity_display_mode)" in BOOT_JS
     assert "window._chatActivityDisplayMode" in PANELS_JS
     assert "window._simplifiedToolCalling=true" in BOOT_JS
     assert "window._simplifiedToolCalling=true" in PANELS_JS
 
 
-def test_chat_activity_display_mode_picker_uses_three_desktop_columns():
-    assert INDEX_HTML.count('class="chat-activity-mode-btn') == 3
-    assert "#mainSettings .chat-activity-mode-toggle{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));" in STYLE_CSS
+def test_chat_activity_display_mode_picker_uses_four_desktop_columns():
+    assert INDEX_HTML.count('class="chat-activity-mode-btn') == 4
+    assert "#mainSettings .chat-activity-mode-toggle{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));" in STYLE_CSS
     assert "#mainSettings .chat-activity-mode-toggle{grid-template-columns:1fr;}" in STYLE_CSS
 
 
@@ -130,7 +134,9 @@ global.window = {{
   _transparentStream: false,
 }};
 global.isSimplifiedToolCalling = () => true;
+eval(extractFunc('normalizeChatActivityMode'));
 eval(extractFunc('chatActivityMode'));
+eval(extractFunc('isDynamicStream'));
 eval(extractFunc('isTransparentStream'));
 eval(extractFunc('isFinalAnswerOnlyMode'));
 eval(extractFunc('isCompactWorklogMode'));
@@ -156,6 +162,8 @@ resolverResults.push(
   isFinalAnswerOnlyMode(),
   isCompactWorklogMode(),
 );
+window._chatActivityDisplayMode = 'dynamic_stream';
+resolverResults.push(chatActivityMode(),isTransparentStream(),isFinalAnswerOnlyMode(),isCompactWorklogMode());
 process.stdout.write(JSON.stringify({{resolverResults}}));
 """
     result = _run_node_script(script)
@@ -170,6 +178,10 @@ process.stdout.write(JSON.stringify({{resolverResults}}));
         False,
         False,
         "transparent_stream",
+        True,
+        False,
+        False,
+        "dynamic_stream",
         True,
         False,
         False,
@@ -232,7 +244,9 @@ global.window = {{
 global.S = {{ session: {{ session_id: 'sid-1' }}, activeStreamId: 'stream-1' }};
 global.isSimplifiedToolCalling = () => true;
 global.$ = () => {{ throw new Error('unexpected DOM access'); }};
+eval(extractFunc('normalizeChatActivityMode'));
 eval(extractFunc('chatActivityMode'));
+eval(extractFunc('isDynamicStream'));
 eval(extractFunc('isTransparentStream'));
 eval(extractFunc('isFinalAnswerOnlyMode'));
 eval(extractFunc('isCompactWorklogMode'));
@@ -334,7 +348,8 @@ def test_chat_activity_display_mode_settled_hide_all_scene_persists_without_work
 def test_chat_activity_display_mode_switch_to_final_only_clears_existing_live_activity():
     script = f"""
 const fs = require('fs');
-const src = fs.readFileSync({json.dumps(str(ROOT / "static" / "panels.js"))}, 'utf8');
+const src = {json.dumps([str(ROOT / "static" / name) for name in ("panels.js", "ui.js")])}
+  .map(path=>fs.readFileSync(path,'utf8')).join(String.fromCharCode(10));
 {_EXTRACT_FUNC_JS}
 let cleanupCalls = 0;
 const select = {{value:''}};
@@ -348,8 +363,12 @@ const buttons = [
   setAttribute(){{}},
 }}));
 global.window = {{_hideLiveActivityForFinalAnswerOnly(){{ cleanupCalls += 1; }}}};
-global.document = {{querySelectorAll: () => buttons}};
+global.document = {{querySelectorAll: () => buttons, documentElement: {{toggleAttribute(){{}}}}}};
 global.$ = (id) => id === 'settingsChatActivityDisplayMode' ? select : null;
+global.S = {{busy:false}};
+global._setDynamicRunStep = () => {{}};
+eval(['normalizeChatActivityMode','chatActivityMode','isDynamicStream','isTransparentStream','_setChatActivityDisplayMode']
+    .map(extractFunc).join(String.fromCharCode(10)));
 eval(extractFunc('_syncChatActivityDisplayModeControl'));
 _syncChatActivityDisplayModeControl('transparent_stream');
 const afterTransparent = {{mode: window._chatActivityDisplayMode, transparent: window._transparentStream, cleanupCalls}};
@@ -440,6 +459,7 @@ def test_settings_ui_exposes_chat_activity_display_mode_selector():
     assert 'id="settingsTransparentEventTimestamps"' in INDEX_HTML
     assert 'data-chat-activity-mode="compact_worklog"' in INDEX_HTML
     assert 'data-chat-activity-mode="transparent_stream"' in INDEX_HTML
+    assert 'data-chat-activity-mode="dynamic_stream"' in INDEX_HTML
     assert 'data-chat-activity-mode="hide_all_activity"' in INDEX_HTML
     assert "_pickTransparentEventTimestamps(this.checked)" in INDEX_HTML
     assert 'value="compact_worklog"' in INDEX_HTML
@@ -466,11 +486,11 @@ def test_settings_ui_exposes_chat_activity_display_mode_selector():
 
 
 def test_chat_activity_display_mode_plumbing_preserves_hide_all_activity():
-    assert "s.chat_activity_display_mode==='transparent_stream'||s.chat_activity_display_mode==='hide_all_activity'" in BOOT_JS
+    assert "_setChatActivityDisplayMode(s.chat_activity_display_mode)" in BOOT_JS
     assert "window._transparentEventTimestamps=s.transparent_stream_event_timestamps!==false;" in BOOT_JS
     assert "window._transparentEventTimestamps=true;" in BOOT_JS
-    assert "chatActivityModeSel&&(chatActivityModeSel.value==='transparent_stream'||chatActivityModeSel.value==='hide_all_activity')" in PANELS_JS
-    assert "const next=mode==='transparent_stream'||mode==='hide_all_activity' ? mode : 'compact_worklog';" in PANELS_JS
+    assert "chat_activity_display_mode: normalizeChatActivityMode(chatActivityModeSel?.value)" in PANELS_JS
+    assert "const next=_setChatActivityDisplayMode(mode);" in PANELS_JS
     assert "if(typeof _syncTransparentEventTimestampsControl==='function') _syncTransparentEventTimestampsControl(window._transparentEventTimestamps,next);" in PANELS_JS
     assert "window._transparentEventTimestamps=next;" in PANELS_JS
     assert "hide_all_activity" in PANELS_JS

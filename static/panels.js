@@ -9484,9 +9484,7 @@ function _appearancePayloadFromUi(){
     skin: ($('settingsSkin')||{}).value || localStorage.getItem('hermes-skin') || 'default',
     font_size: ($('settingsFontSize')||{}).value || localStorage.getItem('hermes-font-size') || 'default',
     chat_layout: _chatIsFocused()?'focus':'standard',
-    chat_activity_display_mode: chatActivityModeSel&&(chatActivityModeSel.value==='transparent_stream'||chatActivityModeSel.value==='hide_all_activity')
-      ? chatActivityModeSel.value
-      : 'compact_worklog',
+    chat_activity_display_mode: normalizeChatActivityMode(chatActivityModeSel?.value),
     transparent_stream_event_timestamps: transparentEventTimestamps ? transparentEventTimestamps.checked : true,
     session_jump_buttons: !!($('settingsSessionJumpButtons')||{}).checked,
     session_endless_scroll: !!($('settingsSessionEndlessScroll')||{}).checked,
@@ -9541,7 +9539,7 @@ async function _saveAssistantAvatar(file){
 }
 
 function _syncChatActivityDisplayModeControl(mode){
-  const next=mode==='transparent_stream'||mode==='hide_all_activity' ? mode : 'compact_worklog';
+  const next=_setChatActivityDisplayMode(mode);
   const select=$('settingsChatActivityDisplayMode');
   if(select) select.value=next;
   document.querySelectorAll('[data-chat-activity-mode]').forEach(btn=>{
@@ -9549,20 +9547,25 @@ function _syncChatActivityDisplayModeControl(mode){
     btn.classList.toggle('active',active);
     btn.setAttribute('aria-pressed',active?'true':'false');
   });
-  window._chatActivityDisplayMode=next;
-  window._transparentStream=next==='transparent_stream';
+  if(next==='dynamic_stream'&&S.busy){
+    const scene=_projectLiveAnchorActivitySceneForStream(S.activeStreamId,'transparent_stream');
+    _setDynamicRunStep(scene?_dynamicRunStepLabel(_anchorSceneRowsForRendering(scene,{settled:false})):t('dynamic_stream_preparing'));
+  }else{
+    _setDynamicRunStep('');
+  }
   if(typeof _syncTransparentEventTimestampsControl==='function') _syncTransparentEventTimestampsControl(window._transparentEventTimestamps,next);
   if(next==='hide_all_activity'&&typeof window._hideLiveActivityForFinalAnswerOnly==='function') window._hideLiveActivityForFinalAnswerOnly();
 }
 
 function _syncTransparentEventTimestampsControl(enabled, mode){
   const next=enabled!==false;
-  const activeMode=mode==='transparent_stream'||mode==='hide_all_activity' ? mode : (window._chatActivityDisplayMode||'compact_worklog');
+  const activeMode=normalizeChatActivityMode(mode||window._chatActivityDisplayMode);
+  const hasEventTimestamps=activeMode==='transparent_stream'||activeMode==='dynamic_stream';
   const checkbox=$('settingsTransparentEventTimestamps');
   if(checkbox){
     checkbox.checked=next;
-    checkbox.disabled=activeMode!=='transparent_stream';
-    checkbox.style.opacity=activeMode==='transparent_stream'?'':'0.5';
+    checkbox.disabled=!hasEventTimestamps;
+    checkbox.style.opacity=hasEventTimestamps?'':'0.5';
   }
   window._transparentEventTimestamps=next;
 }
@@ -14297,10 +14300,7 @@ async function saveSettings(andClose){
   body.session_jump_buttons=!!($('settingsSessionJumpButtons')||{}).checked;
   body.session_endless_scroll=!!($('settingsSessionEndlessScroll')||{}).checked;
   body.chat_layout=_chatIsFocused()?'focus':'standard';
-  body.chat_activity_display_mode=((($('settingsChatActivityDisplayMode')||{}).value==='transparent_stream')
-    ||(($('settingsChatActivityDisplayMode')||{}).value==='hide_all_activity'))
-    ? ($('settingsChatActivityDisplayMode')||{}).value
-    : 'compact_worklog';
+  body.chat_activity_display_mode=normalizeChatActivityMode($('settingsChatActivityDisplayMode')?.value);
   body.transparent_stream_event_timestamps=(($('settingsTransparentEventTimestamps')||{}).checked)!==false;
   body.auto_scroll_follow=!!($('settingsAutoScrollFollow')||{}).checked;
   body.render_user_markdown=!!($('settingsRenderUserMarkdown')||{}).checked;

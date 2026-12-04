@@ -12029,6 +12029,7 @@ async function handleComposerPrimaryAction(){
 function setBusy(v){
   S.busy=v;
   updateSendBtn();
+  if(!v&&isDynamicStream()) _setDynamicRunStep('');
   if(!v){
     if(typeof _clearActivityElapsedTimer==='function') _clearActivityElapsedTimer();
     setStatus('');
@@ -16774,14 +16775,26 @@ function _thinkingActivityNode(text, open, disclosureKey, live){
   _renderThinkingInto(row,text);
   return row;
 }
+function normalizeChatActivityMode(mode, fallback='compact_worklog'){
+  return mode==='compact_worklog'||mode==='transparent_stream'||mode==='dynamic_stream'||mode==='hide_all_activity'
+    ? mode : fallback;
+}
 function chatActivityMode(){
   if(typeof window==='undefined') return 'compact_worklog';
-  const mode=window._chatActivityDisplayMode;
-  if(mode==='compact_worklog'||mode==='transparent_stream'||mode==='hide_all_activity') return mode;
-  return window._transparentStream ? 'transparent_stream' : 'compact_worklog';
+  return normalizeChatActivityMode(window._chatActivityDisplayMode,window._transparentStream?'transparent_stream':'compact_worklog');
+}
+function _setChatActivityDisplayMode(mode){
+  const next=normalizeChatActivityMode(mode);
+  window._chatActivityDisplayMode=next;
+  window._transparentStream=isTransparentStream();
+  document.documentElement.toggleAttribute('data-dynamic-stream',next==='dynamic_stream');
+  return next;
+}
+function isDynamicStream(){
+  return chatActivityMode()==='dynamic_stream';
 }
 function isTransparentStream(){
-  return chatActivityMode()==='transparent_stream';
+  return chatActivityMode()==='transparent_stream'||isDynamicStream();
 }
 function isFinalAnswerOnlyMode(){
   return chatActivityMode()==='hide_all_activity';
@@ -16817,6 +16830,62 @@ function _transparentToolStatus(tc, settled){
   if(tc&&tc.is_error) return 'Failed';
   if(tc&&tc.done===false) return settled?'Interrupted':'Running';
   return 'Completed';
+}
+function _dynamicRunStepLabel(rows){
+  const latest=rows.at(-1);
+  if(latest?.role==='terminal') return '';
+  if(latest?.source_event_type==='compressing') return t('compressing');
+  const running=rows.findLast(row=>row.role==='tool'
+    && (row.tool?.done ?? !['pending','running'].includes(row.status))===false);
+  if(running){
+    const tool=_anchorSceneToolCallFromRow(running,{settled:false});
+    const name=_toolShortName(tool.name);
+    const summary=_transparentToolSummary(tool);
+    return summary ? `${name} · ${summary}` : name;
+  }
+  if(latest?.role==='thinking'&&window._showThinking!==false) return t('dynamic_stream_thinking');
+  if(latest?.role==='prose'&&latest.source_event_type==='token') return t('dynamic_stream_responding');
+  if(latest?.source_event_type==='interim_assistant') return _transparentEventPreview(latest.text);
+  return '';
+}
+function _setDynamicRunStep(label, turn=$('liveAssistantTurn')){
+  const blocks=_assistantTurnBlocks(turn);
+  if(!blocks) return;
+  let slot=blocks.querySelector('.dynamic-run-step');
+  if(!slot){
+    if(!label) return;
+    slot=document.createElement('div');
+    slot.className='dynamic-run-step';
+    const announcement=document.createElement('span');
+    announcement.className='sr-only';
+    announcement.setAttribute('role','status');
+    slot.appendChild(announcement);
+    blocks.prepend(slot);
+  }
+  const announcement=slot.firstElementChild;
+  if(announcement.textContent===label) return;
+  announcement.textContent=label;
+  const previous=slot.querySelector('[data-current-step]');
+  slot.querySelector('.dynamic-run-step-label:not([data-current-step])')?.remove();
+  const fade=isDynamicStream()&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(previous){
+    previous.removeAttribute('data-current-step');
+    if(fade){
+      previous.animate(
+        [{opacity:getComputedStyle(previous).opacity},{opacity:0}],{duration:140,fill:'forwards'}
+      ).onfinish=()=>previous.remove();
+    }else{
+      previous.remove();
+    }
+  }
+  if(!label) return;
+  const text=document.createElement('span');
+  text.className='dynamic-run-step-label';
+  text.setAttribute('data-current-step','');
+  text.setAttribute('aria-hidden','true');
+  text.textContent=label;
+  slot.appendChild(text);
+  if(fade) text.animate([{opacity:0},{opacity:1}],{duration:180,easing:'ease-out'});
 }
 // Quiet one-line summary for a collapsed transparent tool row (#4658).
 // The transparent view overrides the row name to the bare tool name
@@ -17607,6 +17676,14 @@ function _wireTransparentTurnToggle(turn){
   if(!isTransparentStream()) return;
   const role=turn.querySelector('.msg-role.assistant');
   if(!role) return;
+  const dynamic=isDynamicStream();
+  if(dynamic&&(turn.id==='liveAssistantTurn'||!turn.querySelector('.transparent-event-row'))) return;
+  const mi=turn.querySelector('.assistant-segment[data-msg-idx]')?.getAttribute('data-msg-idx');
+  const key=S.session&&mi!=null?`${dynamic?'dynamic:':''}${S.session.session_id}:${mi}`:null;
+  if(key){
+    const collapsed=_transparentTurnCollapsedStates[key]??dynamic;
+    turn.setAttribute('data-transparent-turn-collapsed',collapsed?'1':'0');
+  }
   turn.setAttribute('data-transparent-turn-toggle-bound','1');
   // Add chevron if missing.
   if(!role.querySelector('.transparent-turn-chevron')){
@@ -17624,13 +17701,7 @@ function _wireTransparentTurnToggle(turn){
     turn.setAttribute('data-transparent-turn-collapsed',collapsed?'0':'1');
     role.setAttribute('aria-expanded',collapsed?'true':'false');
     // Persist state across DOM rebuilds.
-    if(S.session){
-      const seg=turn.querySelector('.assistant-segment');
-      if(seg){
-        const mi=seg.getAttribute('data-msg-idx');
-        if(mi!=null) _transparentTurnCollapsedStates[`${S.session.session_id}:${mi}`]=!collapsed;
-      }
-    }
+    if(key) _transparentTurnCollapsedStates[key]=!collapsed;
   };
   role.onclick=toggle;
   role.onkeydown=function(ev){
@@ -18815,8 +18886,7 @@ function renderLiveAnchorActivityScene(streamId, scene, opts){
   // flicker) when #5746's requestedMode-precedence landed: the good build always
   // checked isTransparentStream() FIRST and ignored the hint. Restore active-mode-wins:
   // honor requestedMode ONLY when there is no usable active mode.
-  const knownMode=(m)=>m==='compact_worklog'||m==='transparent_stream'||m==='hide_all_activity';
-  const sceneMode=knownMode(activeMode)?activeMode:(knownMode(requestedMode)?requestedMode:activeMode);
+  const sceneMode=normalizeChatActivityMode(activeMode,normalizeChatActivityMode(requestedMode));
   if(sceneMode==='hide_all_activity') return false;
   const existingTurn=$('liveAssistantTurn');
   const requestedSessionId=String(opts.sessionId||'');
@@ -18824,7 +18894,7 @@ function renderLiveAnchorActivityScene(streamId, scene, opts){
   if(existingTurn&&requestedSessionId&&existingTurnSessionId&&existingTurnSessionId!==requestedSessionId){
     if(!_resetMismatchedLiveAssistantTurnForSession(existingTurn, requestedSessionId)) return false;
   }
-  if(sceneMode==='transparent_stream'){
+  if(sceneMode==='transparent_stream'||sceneMode==='dynamic_stream'){
     return _renderLiveAnchorActivitySceneTransparent(streamId,scene,opts);
   }
   if(typeof isSimplifiedToolCalling==='function'&&!isSimplifiedToolCalling()) return false;
@@ -18915,6 +18985,7 @@ function _renderLiveAnchorActivitySceneTransparent(streamId, scene, opts){
   const blocks=_assistantTurnBlocks(turn);
   if(!blocks) return false;
   const scrollSnapshot=_captureMessageScrollSnapshot();
+  if(isDynamicStream()) _setDynamicRunStep(scene.terminal_state?'':_dynamicRunStepLabel(rows),turn);
   const scrollRebuildGuard=_prepareLiveAnchorScrollRebuildGuard(scrollSnapshot);
   const activeStreamId = String(streamId || S.activeStreamId || '');
   const activeSessionId = String(S.session && S.session.session_id || '');
@@ -20280,6 +20351,9 @@ function placeLiveRunStatusHost(){
   }
   const blocks=_assistantTurnBlocks(turn);
   if(blocks&&el.parentElement!==blocks) blocks.appendChild(el);
+  if(isDynamicStream()&&!blocks?.querySelector('.dynamic-run-step')){
+    _setDynamicRunStep(t('dynamic_stream_preparing'),turn);
+  }
   el.className='live-run-status live-footer';
   return _moveLiveRunStatusToTurnEnd(el);
 }
@@ -24161,16 +24235,6 @@ function renderMessages(options){
       if(!blocks) continue;
       const hasTransparentRows=blocks.querySelector(':scope > .transparent-event-row');
       _wireTransparentTurnToggle(turn);
-      // Restore collapse state from the map (survives DOM rebuild).
-      const seg=turn.querySelector('.assistant-segment');
-      if(seg&&sid){
-        const mi=seg.getAttribute('data-msg-idx');
-        if(mi!=null&&_transparentTurnCollapsedStates[`${sid}:${mi}`]){
-          turn.setAttribute('data-transparent-turn-collapsed','1');
-          const role=turn.querySelector('.msg-role.assistant');
-          if(role) role.setAttribute('aria-expanded','false');
-        }
-      }
       _applyTransparentRowFading(turn);
       if(hasTransparentRows){
         // Read turn metadata from the final metadata-bearing assistant segment,

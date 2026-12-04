@@ -14784,7 +14784,7 @@ _SETTINGS_DEFAULTS = {
     "run_journal_retention_max_bytes_per_session": 256 * 1024 * 1024,  # per-session live byte budget
     "run_journal_archive_ttl_days": 0,  # delete ARCHIVES older than N days; 0 = never (keep forever)
     "session_endless_scroll": False,  # auto-load older transcript pages while scrolling upward
-    "chat_activity_display_mode": "compact_worklog",  # compact_worklog | transparent_stream | hide_all_activity
+    "chat_activity_display_mode": "compact_worklog",  # compact_worklog | transparent_stream | dynamic_stream | hide_all_activity
     "chat_layout": "standard",
     "show_focus_composer_saved_prompts": False,
     "show_focus_composer_mic": False,
@@ -15094,7 +15094,7 @@ _SETTINGS_ENUM_VALUES = {
     "font_size": {"small", "default", "large", "xlarge"},
     "auto_title_refresh_every": {"0", "5", "10", "20"},
     "default_message_mode": {"queue", "interrupt", "steer"},
-    "chat_activity_display_mode": {"compact_worklog", "transparent_stream", "hide_all_activity"},
+    "chat_activity_display_mode": {"compact_worklog", "transparent_stream", "dynamic_stream", "hide_all_activity"},
     "chat_layout": {"standard", "focus"},
     "structured_code_default_view": {"auto", "on", "off"},
 }

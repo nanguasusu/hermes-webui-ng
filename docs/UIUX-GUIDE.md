@@ -7,6 +7,12 @@ documents include [`DESIGN.md`](../DESIGN.md), [`README.md`](../README.md),
 [`docs/ui-ux/two-stage-proposal.html`](ui-ux/two-stage-proposal.html), and
 design comments in `static/style.css`.
 
+In **Settings → Chat activity display**, **Dynamic Stream** shows the current
+step in a fixed-height line beneath the assistant name. The step changes with an
+opacity-only fade and disappears after completion. Settled replies show the
+answer and keep the chronological activity collapsed by default. Click the
+assistant name or its chevron to open or close the trace.
+
 Use this guide when a change touches layout, chat rendering, composer chrome,
 navigation, theme/skin behavior, responsive behavior, or visual hierarchy. For
 purely backend changes, use the runtime/state contracts instead.
