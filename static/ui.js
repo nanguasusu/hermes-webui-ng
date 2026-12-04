@@ -11,6 +11,38 @@ function assistantDisplayName(){
   if(S.activeProfile&&S.activeProfile!=='default') return S.activeProfile.charAt(0).toUpperCase()+S.activeProfile.slice(1);
   return window._botName||'Hermes';
 }
+// Assistant name color: '' means "follow the theme". Persisted as
+// settings.bot_name_color and applied as a CSS variable so every message
+// header — live and settled, all profiles — picks it up without re-rendering.
+window._assistantNameColor='';
+function applyAssistantNameColor(color){
+  const raw=String(color||'').trim();
+  const ok=raw&&typeof CSS!=='undefined'&&CSS.supports&&CSS.supports('color',raw);
+  const value=ok?raw:'';
+  window._assistantNameColor=value;
+  const root=document.documentElement;
+  if(value){
+    root.style.setProperty('--assistant-name-color',value);
+    root.setAttribute('data-assistant-name-color','1');
+  }else{
+    root.style.removeProperty('--assistant-name-color');
+    root.removeAttribute('data-assistant-name-color');
+  }
+}
+if(typeof window!=='undefined') window.applyAssistantNameColor=applyAssistantNameColor;
+// Reveal the app once the first session-list payload has painted. index.html
+// arms a 20s inline timeout too, so a dead boot can't trap the user behind the
+// cold-start spinner.
+function _hideBootLoader(){
+  // Cold start reveals the shell once: the sidebar payload AND (when a session
+  // is being restored) its transcript must both be in. Without this gate the
+  // loader lifts on the list, then the pane immediately shows a transcript
+  // skeleton — a second loading phase the user never asked for.
+  if(window._bootTranscriptPending) return;
+  const root=document.documentElement;
+  if(root.hasAttribute('data-boot-done')) return;
+  root.setAttribute('data-boot-done','1');
+}
 const INFLIGHT={};  // keyed by session_id while request in-flight
 const SESSION_QUEUES={};  // keyed by session_id for queued follow-up turns
 const MAX_UPLOAD_BYTES=(window.__HERMES_CONFIG__&&window.__HERMES_CONFIG__.maxUploadBytes)||20*1024*1024;
@@ -16832,23 +16864,40 @@ function _transparentToolStatus(tc, settled){
   return 'Completed';
 }
 function _dynamicRunStepLabel(rows){
+  // Returns {label,busy} or null. null means "this state has no step to
+  // describe, keep whatever is already on screen" — a run routinely passes
+  // through such gaps (tool settled, model still reading the result) and
+  // blanking the line there made the row look empty for seconds at a time.
   const latest=rows.at(-1);
-  if(latest?.role==='terminal') return '';
-  if(latest?.source_event_type==='compressing') return t('compressing');
+  if(!latest) return {label:t('dynamic_stream_preparing'),busy:false};
+  if(latest?.role==='terminal') return {label:'',busy:false};
+  if(latest?.source_event_type==='compressing') return {label:t('compressing'),busy:true};
   const running=rows.findLast(row=>row.role==='tool'
     && (row.tool?.done ?? !['pending','running'].includes(row.status))===false);
   if(running){
     const tool=_anchorSceneToolCallFromRow(running,{settled:false});
     const name=_toolShortName(tool.name);
     const summary=_transparentToolSummary(tool);
-    return summary ? `${name} · ${summary}` : name;
+    return {label:summary ? `${name} · ${summary}` : name,busy:true};
   }
-  if(latest?.role==='thinking'&&window._showThinking!==false) return t('dynamic_stream_thinking');
-  if(latest?.role==='prose'&&latest.source_event_type==='token') return t('dynamic_stream_responding');
-  if(latest?.source_event_type==='interim_assistant') return _transparentEventPreview(latest.text);
-  return '';
+  // Thinking stays announced even when the transcript hides thinking rows:
+  // the mode setting decides what history keeps, not whether the live line
+  // may say what is happening.
+  if(latest?.role==='thinking') return {label:t('dynamic_stream_thinking'),busy:true};
+  if(latest?.role==='prose'&&latest.source_event_type==='token') return {label:t('dynamic_stream_responding'),busy:true};
+  if(latest?.source_event_type==='interim_assistant'){
+    const preview=_transparentEventPreview(latest.text);
+    if(preview) return {label:preview,busy:false};
+  }
+  // Everything settled (tools done, no prose yet) but the run is still open:
+  // the model is chewing on the results. Show that instead of leaving the row
+  // blank, which is what made the line look dead for seconds at a time.
+  return {label:t('dynamic_stream_thinking'),busy:true};
 }
-function _setDynamicRunStep(label, turn=$('liveAssistantTurn')){
+function _setDynamicRunStep(label, turn=$('liveAssistantTurn'), busy=false){
+  // label===null holds the current line (see _dynamicRunStepLabel); only an
+  // empty string clears it, and callers use that for terminal/stop transitions.
+  if(label===null||label===undefined) return;
   const blocks=_assistantTurnBlocks(turn);
   if(!blocks) return;
   let slot=blocks.querySelector('.dynamic-run-step');
@@ -16863,6 +16912,7 @@ function _setDynamicRunStep(label, turn=$('liveAssistantTurn')){
     blocks.prepend(slot);
   }
   const announcement=slot.firstElementChild;
+  slot.toggleAttribute('data-busy',!!busy);
   if(announcement.textContent===label) return;
   announcement.textContent=label;
   const previous=slot.querySelector('[data-current-step]');
@@ -18985,7 +19035,10 @@ function _renderLiveAnchorActivitySceneTransparent(streamId, scene, opts){
   const blocks=_assistantTurnBlocks(turn);
   if(!blocks) return false;
   const scrollSnapshot=_captureMessageScrollSnapshot();
-  if(isDynamicStream()) _setDynamicRunStep(scene.terminal_state?'':_dynamicRunStepLabel(rows),turn);
+  if(isDynamicStream()){
+    const step=scene.terminal_state?{label:'',busy:false}:_dynamicRunStepLabel(rows);
+    _setDynamicRunStep(step?step.label:null,turn,!!step&&step.busy);
+  }
   const scrollRebuildGuard=_prepareLiveAnchorScrollRebuildGuard(scrollSnapshot);
   const activeStreamId = String(streamId || S.activeStreamId || '');
   const activeSessionId = String(S.session && S.session.session_id || '');
@@ -22678,6 +22731,12 @@ function renderMessages(options){
   // chat restored on cold start) would otherwise keep the placeholder forever
   // with the empty state rendered above it and no later render to fix it.
   if(_loadingSessionId===sid&&msgCount===0&&inner&&!(options&&options.transcriptInstalled)) return;
+  // Past that guard a real render is about to own the pane, so any load
+  // skeleton (cold load / session switch) is done — drop it before rebuilding.
+  if(inner){
+    const _loadSkeleton=inner.querySelector('.transcript-skeleton');
+    if(_loadSkeleton) _loadSkeleton.remove();
+  }
   if(sid!==_messageRenderWindowSid) _resetMessageRenderWindow(sid);
   let cachedRenderSignature=null;
   const hasTransientTranscriptUi=!!(

@@ -2789,6 +2789,57 @@ async function _switchProfileForSessionLoad(profile){
   }
 }
 
+// Chat-area skeleton while a different session's transcript is in flight.
+// Mirrors the transcript rhythm (assistant block with short lines, a
+// right-aligned user pill) so the real messages drop into the same vertical
+// space instead of the pane flashing empty (or worse, flashing the welcome
+// state). Shares --skeleton-base/--skeleton-sheen with the sidebar list.
+function showTranscriptSkeleton(){
+  const inner=$('msgInner');
+  if(!inner||inner.querySelector('.transcript-skeleton')) return;
+  const specs=[
+    {side:'left',lines:[62,40]},
+    {side:'right',width:36},
+    {side:'left',lines:[84,68,34]},
+    {side:'right',width:28},
+    {side:'left',lines:[56,44]},
+    {side:'right',width:44},
+    {side:'left',lines:[70,52]},
+  ];
+  const wrap=document.createElement('div');
+  wrap.className='transcript-skeleton';
+  wrap.setAttribute('aria-hidden','true');
+  let i=0;
+  for(const spec of specs){
+    const row=document.createElement('div');
+    row.className='ts-row '+(spec.side==='right'?'right':'left');
+    row.style.animationDelay=Math.min(i*0.04,0.24)+'s';
+    i++;
+    if(spec.side==='right'){
+      const pill=document.createElement('div');
+      pill.className='ts-pill';
+      pill.style.width=spec.width+'%';
+      row.appendChild(pill);
+    }else{
+      const avatar=document.createElement('div');
+      avatar.className='ts-avatar';
+      const lines=document.createElement('div');
+      lines.className='ts-lines';
+      for(const w of spec.lines){
+        const line=document.createElement('div');
+        line.className='ts-line';
+        line.style.width=w+'%';
+        lines.appendChild(line);
+      }
+      row.appendChild(avatar);
+      row.appendChild(lines);
+    }
+    wrap.appendChild(row);
+  }
+  inner.innerHTML='';
+  inner.appendChild(wrap);
+}
+
 async function loadSession(sid){
   let opts = arguments[1] || {};
   const requestedSid=sid;
@@ -3014,7 +3065,10 @@ async function loadSession(sid){
     }
     _loadingOlder = false;
     const _msgInner = $('msgInner');
-    if (_msgInner && currentSid !== sid) _msgInner.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:14px;padding:40px;text-align:center;">Loading conversation...</div>';
+    if (_msgInner && currentSid !== sid) {
+      if(typeof showTranscriptSkeleton==='function') showTranscriptSkeleton();
+      else _msgInner.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:14px;padding:40px;text-align:center;">Loading conversation...</div>';
+    }
   }
   // A superseded navigation can return here with this session's transcript
   // still cached. Snapshot its width before metadata replaces S.session and
@@ -8068,6 +8122,9 @@ async function _runRenderSessionListRefresh(opts, _gen){
     // keep the plain apply shape.
     if(opts&&opts.keepProjectPicker===true) _applySessionListPayload(sessData,projData,{unreadGen,keepProjectPicker:true});
     else _applySessionListPayload(sessData,projData,{unreadGen});
+    // First painted list = the app is ready to be seen; drop the cold-start
+    // overlay (later refreshes are no-ops inside _hideBootLoader).
+    if(typeof _hideBootLoader==='function') _hideBootLoader();
   }catch(e){
     if (_gen !== _renderSessionListGen) return;
     // #4671: same embargo guard as the success path — a mid-switch /api/sessions that
@@ -8076,6 +8133,9 @@ async function _runRenderSessionListRefresh(opts, _gen){
     // skeleton; if the switch itself fails, its catch clears the skeleton + embargo.
     if (_profileSwitchListEmbargo) return;
     _showSessionListLoadError(e);
+    // A failed first fetch must not trap the user behind the cold-start
+    // overlay — the sidebar's own error note is the better surface.
+    if(typeof _hideBootLoader==='function') _hideBootLoader();
     // Only fall back to the cached rows if they were loaded under the SAME
     // scope we're requesting now. After a profile switch the cache holds the
     // PRIOR profile's sessions; re-rendering them would falsely show another

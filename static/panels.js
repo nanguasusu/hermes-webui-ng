@@ -9501,6 +9501,7 @@ function _appearancePayloadFromUi(){
     composer_control_order: _getComposerControlOrder(),
     hidden_tabs: _getHiddenTabs(),
     tab_order: _getTabOrder(),
+    bot_name_color: window._assistantNameColor||'',
   };
 }
 
@@ -9508,6 +9509,33 @@ function _syncAssistantAvatarControls(version){
   _applyAssistantAvatar(version);
   $('settingsAssistantAvatarPreview').textContent=(window._botName||'Hermes').charAt(0).toUpperCase();
   $('settingsResetAssistantAvatar').disabled=!version;
+}
+function _normalizeColorHex(value){
+  const s=String(value||'').trim();
+  if(/^#[0-9a-f]{6}$/i.test(s)) return s.toLowerCase();
+  if(/^#[0-9a-f]{3}$/i.test(s)) return '#'+s.slice(1).split('').map(c=>c+c).join('').toLowerCase();
+  return '';
+}
+function _themeAssistantNameColor(){
+  try{
+    const raw=getComputedStyle(document.documentElement).getPropertyValue('--accent-text').trim();
+    const hex=_normalizeColorHex(raw);
+    if(hex) return hex;
+    const rgb=raw.match(/\d+/g);
+    if(rgb&&rgb.length>=3) return '#'+rgb.slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('');
+  }catch(e){}
+  return '#b8860b';
+}
+// The <input type="color"> only accepts #rrggbb, so a custom rgb()/hsl() value
+// is shown via the closest theme color while the stored value stays untouched.
+function _syncAssistantNameColorControl(value){
+  const input=$('settingsAssistantNameColor');
+  const reset=$('settingsResetAssistantNameColor');
+  const preview=$('settingsAssistantNamePreviewText');
+  const custom=String(value||'').trim();
+  if(input) input.value=_normalizeColorHex(custom)||_themeAssistantNameColor();
+  if(reset) reset.disabled=!custom;
+  if(preview) preview.textContent=assistantDisplayName();
 }
 
 async function _saveAssistantAvatar(file){
@@ -9549,7 +9577,8 @@ function _syncChatActivityDisplayModeControl(mode){
   });
   if(next==='dynamic_stream'&&S.busy){
     const scene=_projectLiveAnchorActivitySceneForStream(S.activeStreamId,'transparent_stream');
-    _setDynamicRunStep(scene?_dynamicRunStepLabel(_anchorSceneRowsForRendering(scene,{settled:false})):t('dynamic_stream_preparing'));
+    const step=scene?_dynamicRunStepLabel(_anchorSceneRowsForRendering(scene,{settled:false})):null;
+    _setDynamicRunStep(step&&step.label!==''?step.label:t('dynamic_stream_preparing'),undefined,!!step&&step.busy);
   }else{
     _setDynamicRunStep('');
   }
@@ -10509,6 +10538,23 @@ async function loadSettingsPanel(){
       _setSidebarProjectFiltersVisible(projectFilters.checked);
       _scheduleAppearanceAutosave();
     };
+    const nameColorInput=$('settingsAssistantNameColor');
+    if(nameColorInput){
+      _syncAssistantNameColorControl(window._assistantNameColor||settings.bot_name_color);
+      nameColorInput.oninput=()=>{
+        applyAssistantNameColor(nameColorInput.value);
+        _syncAssistantNameColorControl(nameColorInput.value);
+        _scheduleAppearanceAutosave();
+      };
+    }
+    const resetNameColor=$('settingsResetAssistantNameColor');
+    if(resetNameColor){
+      resetNameColor.onclick=()=>{
+        applyAssistantNameColor('');
+        _syncAssistantNameColorControl('');
+        _scheduleAppearanceAutosave();
+      };
+    }
     const avatarFile=$('settingsAssistantAvatarFile');
     _syncAssistantAvatarControls(settings.assistant_avatar_version);
     $('settingsUploadAssistantAvatar').onclick=()=>avatarFile.click();
@@ -14353,6 +14399,8 @@ async function saveSettings(andClose){
   body.auto_title_refresh_every=(($('settingsAutoTitleRefresh')||{}).value||'0');
   const botName=(($('settingsBotName')||{}).value||'').trim();
   body.bot_name=botName||'Hermes';
+  // Display-only preference; empty string means "follow the theme".
+  body.bot_name_color=window._assistantNameColor||'';
   // Password: only act if the field has content; blank = leave auth unchanged
   if(pw && pw.trim()){
     const currentPwField=$('settingsCurrentPassword');

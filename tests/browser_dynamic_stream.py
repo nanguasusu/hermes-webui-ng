@@ -64,7 +64,9 @@ def exercise(browser, base, workspace, width, reduced_motion):
         page.evaluate("() => emitStep('tool_complete',{name:'read_file',tid:'second',preview:'Second result'})")
         expect(current).to_contain_text("First step")
         page.evaluate("() => emitStep('tool_complete',{name:'terminal',tid:'first',preview:'First result'})")
-        expect(slot.locator(".dynamic-run-step-label")).to_have_count(0)
+        # Settled tools with the run still open used to blank the row; it must
+        # now announce the model is working until the reply arrives.
+        expect(current).to_contain_text("Thinking")
         assert composer.bounding_box()["y"] == composer_y
         assert slot.bounding_box()["y"] == slot_y
 
