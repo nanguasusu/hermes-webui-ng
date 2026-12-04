@@ -120,6 +120,49 @@
   </script>
 </head>
 <body>
+<div class="boot-loader" id="bootLoader" role="status" aria-live="polite">
+  <div class="boot-loader-bar" aria-hidden="true"><i id="bootLoaderBar"></i></div>
+  <div class="boot-loader-label" id="bootLoaderLabel" data-i18n="boot_loading_1">正在唤醒沉睡的数据…</div>
+</div>
+<script>
+(function(){
+  var root=document.documentElement;
+  var bar=document.getElementById('bootLoaderBar');
+  var label=document.getElementById('bootLoaderLabel');
+  // Three-stage copy: the wait feels different at 1s and at 6s, so say so.
+  var stages=[
+    {at:0,    key:'boot_loading_1', text:'正在唤醒沉睡的数据…',         pct:28, ms:1800},
+    {at:2000, key:'boot_loading_2', text:'数据有点重，正在努力搬运中…', pct:62, ms:2600},
+    {at:5000, key:'boot_loading_3', text:'再等一小下，马上就好啦~',     pct:88, ms:4000}
+  ];
+  function put(stage){
+    var value=(typeof t==='function')?t(stage.key):'';
+    if(value && value!==stage.key) label.textContent=value;
+    label.setAttribute('data-i18n', stage.key);
+    label.classList.add('swap');
+    setTimeout(function(){ label.classList.remove('swap'); }, 30);
+    bar.style.transition='width '+stage.ms+'ms cubic-bezier(.2,.7,.3,1)';
+    bar.style.width=stage.pct+'%';
+  }
+  put(stages[0]);
+  setTimeout(function(){ put(stages[1]); }, stages[1].at);
+  setTimeout(function(){
+    put(stages[2]);
+    // Unknown finish time: keep creeping instead of parking at 88% and
+    // reading as a hang.
+    setTimeout(function(){
+      bar.style.transition='width 12s linear';
+      bar.style.width='96%';
+    }, 4200);
+  }, stages[2].at);
+  // Safety valve: never trap the user behind the veil if boot dies.
+  setTimeout(function(){
+    if(!root.hasAttribute('data-boot-done')){
+      root.setAttribute('data-boot-done','1');
+    }
+  },20000);
+})();
+</script>
 <header class="app-titlebar" role="banner">
   <div class="app-titlebar-left">
     <button class="app-titlebar-profile" id="titlebarProfileBtn" type="button" onclick="toggleProfileDropdown(event)" aria-label="Switch profile" style="display:none">
@@ -1246,6 +1289,15 @@
                 <input type="checkbox" id="settingsShowSidebarProjectFilters">
                 <span data-i18n="settings_label_sidebar_project_filters">Show project filters in the sidebar</span>
               </label>
+            </div>
+            <div class="settings-field">
+              <label for="settingsAssistantNameColor" data-i18n="settings_label_assistant_name_color">Assistant name color</label>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <input type="color" id="settingsAssistantNameColor" style="width:46px;height:32px;padding:2px;background:var(--code-bg);border:1px solid var(--border2);border-radius:6px;cursor:pointer">
+                <button type="button" class="settings-btn" id="settingsResetAssistantNameColor" data-i18n="settings_assistant_name_color_reset">Default</button>
+                <span class="msg-role assistant" style="margin:0;padding:0"><span class="msg-role-name" id="settingsAssistantNamePreviewText"></span></span>
+              </div>
+              <div style="font-size:11px;color:var(--muted);margin-top:4px" data-i18n="settings_desc_assistant_name_color">Colors the assistant name above each reply. Default follows the active theme.</div>
             </div>
             <div class="settings-field">
               <label id="settingsAssistantAvatarLabel" data-i18n="settings_label_assistant_avatar">Hermes avatar</label>

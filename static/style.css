@@ -1794,6 +1794,29 @@
   @keyframes sessionListFlipIn{0%{opacity:0;transform:perspective(700px) rotateX(-8deg) translateY(10px) scale(.985);}100%{opacity:1;transform:perspective(700px) rotateX(0) translateY(0) scale(1);}}
   @keyframes sessionAttentionPulse{0%,100%{filter:saturate(1);box-shadow:0 0 0 1px color-mix(in srgb,var(--error) 42%,transparent),0 0 0 0 color-mix(in srgb,var(--error) 18%,transparent);}50%{filter:saturate(1.12);box-shadow:0 0 0 1px color-mix(in srgb,var(--error) 55%,transparent),0 0 0 4px color-mix(in srgb,var(--error) 10%,transparent);}}
   @keyframes spin{to{transform:rotate(360deg);}}
+  /* ── Cold-start loader ────────────────────────────────────────────────
+     Covers the whole app while the first session list is in flight, so the
+     user never sees a half-built shell (empty rail, placeholder name, then a
+     skeleton popping in). Removed on the sidebar's first payload; the inline
+     timeout in index.html is the escape hatch if boot dies. */
+  .boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;background:var(--bg);
+    transition:transform .4s cubic-bezier(.4,0,.2,1), visibility 0s linear .4s;
+    will-change:transform;}
+  /* Slide-up reveal: the veil lifts away instead of popping out. visibility is
+     delayed to the end of the slide so the panel can't eat clicks mid-way. */
+  html[data-boot-done] .boot-loader{transform:translateY(-100%);visibility:hidden;}
+  .boot-loader-bar{position:absolute;left:0;top:0;right:0;height:2px;
+    background:color-mix(in srgb,var(--text) 8%,transparent);}
+  .boot-loader-bar i{display:block;height:100%;width:0;background:#C68B59;
+    box-shadow:0 0 10px rgba(198,139,89,.45);}
+  .boot-loader-label{font-size:12.5px;color:var(--muted);letter-spacing:.02em;
+    text-align:center;padding:0 24px;transition:opacity .25s ease;}
+  .boot-loader-label.swap{opacity:0;}
+  @media (prefers-reduced-motion:reduce){
+    .boot-loader{transition:none;}
+    .boot-loader-label{transition:none;}
+  }
   /* ── Loading skeletons (profile switch + cold load) ─────────────────────────
      A restrained shimmer that mirrors the real row anatomy so the transition
      into loaded content is seamless. Uses theme tokens so it adapts to
@@ -1853,6 +1876,40 @@
      instead of a fake content list, so the switch resolves calmly to the real
      empty state without a misleading "loading conversations" flash. */
   .skeleton-list-empty{padding:14px 10px;}
+  /* ── Chat transcript skeleton (cold load / session switch) ───────────────
+     Same shimmer tokens as the sidebar list so both panes read as one loading
+     moment. Rows mirror the real transcript rhythm: an assistant line block
+     and a right-aligned user pill. */
+  .transcript-skeleton{width:100%;max-width:var(--msg-max,820px);margin:0 auto;padding:20px 24px;
+    display:flex;flex-direction:column;gap:18px;}
+  .ts-row{display:flex;gap:10px;align-items:flex-start;animation:skeletonFadeIn .22s ease both;}
+  .ts-row.right{justify-content:flex-end;}
+  .ts-avatar{width:22px;height:22px;border-radius:50%;flex:none;
+    background:var(--skeleton-base,color-mix(in srgb,var(--text) 8%,transparent));}
+  .ts-lines{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;}
+  .ts-line{height:10px;border-radius:var(--radius-pill);
+    background:linear-gradient(90deg,
+      var(--skeleton-base,color-mix(in srgb,var(--text) 8%,transparent)) 0%,
+      var(--skeleton-base,color-mix(in srgb,var(--text) 8%,transparent)) 28%,
+      var(--skeleton-sheen,color-mix(in srgb,var(--text) 24%,transparent)) 50%,
+      var(--skeleton-base,color-mix(in srgb,var(--text) 8%,transparent)) 72%,
+      var(--skeleton-base,color-mix(in srgb,var(--text) 8%,transparent)) 100%);
+    background-size:200% 100%;animation:skeletonSheen 1.25s ease-in-out infinite;}
+  .ts-pill{height:14px;border-radius:var(--radius-pill);flex:none;
+    background:linear-gradient(90deg,
+      color-mix(in srgb,var(--accent) 14%,var(--skeleton-base,transparent)) 0%,
+      color-mix(in srgb,var(--accent) 14%,var(--skeleton-base,transparent)) 30%,
+      color-mix(in srgb,var(--accent) 26%,var(--skeleton-sheen,transparent)) 50%,
+      color-mix(in srgb,var(--accent) 14%,var(--skeleton-base,transparent)) 70%,
+      color-mix(in srgb,var(--accent) 14%,var(--skeleton-base,transparent)) 100%);
+    background-size:200% 100%;animation:skeletonSheen 1.25s ease-in-out infinite;}
+  /* While the skeleton owns the pane, the welcome state must not peek through
+     from underneath — that flash is what made the switch look broken. */
+  #messages:has(#msgInner .transcript-skeleton) #emptyState{display:none !important;}
+  @media (prefers-reduced-motion:reduce){
+    .ts-row{animation:none;}
+    .ts-line,.ts-pill{animation:none;background:var(--skeleton-base,color-mix(in srgb,var(--text) 10%,transparent));}
+  }
   .skeleton-empty-hint{height:9px;width:42px;border-radius:var(--radius-pill);
     background:var(--skeleton-base,color-mix(in srgb,var(--text) 8%,transparent));
     opacity:.4;animation:skeletonEmptyHintFadeIn .22s ease both;}
@@ -2522,7 +2579,10 @@
   .steer-recovery-retry:hover{color:var(--accent)}
   .msg-role{font-size:12px;font-weight:500;letter-spacing:.01em;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
   .msg-role.user{color:var(--accent);}
-  .msg-role.assistant{color:var(--accent-text);opacity:.6;}
+  .msg-role.assistant{color:var(--assistant-name-color,var(--accent-text));opacity:.6;}
+  /* A user-picked name color shows at full strength; the theme default keeps
+     the quieter 0.6 treatment. */
+  :root[data-assistant-name-color] .msg-role.assistant{color:var(--assistant-name-color);opacity:1;}
   .role-icon{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0;}
   .role-icon.user{background:var(--accent-bg);color:var(--accent-text);border:1px solid var(--accent-bg-strong);}
   .role-icon.assistant{background:var(--accent-bg-strong);color:var(--accent-text);border:1px solid var(--accent-bg-strong);}
@@ -4934,13 +4994,15 @@ body.resizing .sidebar{transition:none!important;}
 :root[data-dynamic-stream] #liveAssistantTurn .dynamic-run-step{
   display:block;position:relative;height:26px;
   pointer-events:none;color:var(--muted);font-size:12px;
+  cursor:default;user-select:none;-webkit-user-select:none;
 }
 :root[data-dynamic-stream] #liveAssistantTurn .assistant-turn-blocks > :is(
   .transparent-event-row,.transparent-event-controls,.assistant-segment,.agent-activity-thinking,
   .tool-worklog-group,.tool-call-group,.interim-collapse-toggle,#liveRunStatus
 ){display:none;}
 .dynamic-run-step-label{
-  position:absolute;inset:0;line-height:24px;
+  position:absolute;left:0;top:0;height:100%;width:max-content;max-width:100%;
+  line-height:24px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .dynamic-run-step-label::before{
@@ -4949,7 +5011,32 @@ body.resizing .sidebar{transition:none!important;}
   animation:dynamic-step-pulse 1.8s ease-in-out infinite;
 }
 @keyframes dynamic-step-pulse{0%,100%{opacity:.42;}50%{opacity:1;}}
+/* Running-step shimmer: the highlight travels through the glyphs themselves
+   (background-clip:text), so only the text lights up — never a colored block
+   across the row. The label box hugs the text (width:max-content), so the
+   band's 250% sweep is sized to the words, not to the whole transcript line. */
+:root[data-dynamic-stream] #liveAssistantTurn .dynamic-run-step[data-busy] .dynamic-run-step-label{
+  background-image:linear-gradient(110deg,
+    color-mix(in srgb,var(--muted) 58%,transparent) 0%,
+    color-mix(in srgb,var(--muted) 58%,transparent) 34%,
+    #fff 50%,
+    color-mix(in srgb,var(--muted) 58%,transparent) 66%,
+    color-mix(in srgb,var(--muted) 58%,transparent) 100%);
+  background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:dynamic-step-shimmer 2.4s linear infinite;
+}
+@keyframes dynamic-step-shimmer{
+  from{background-position:100% 0;}
+  to{background-position:-100% 0;}
+}
 @media (prefers-reduced-motion:reduce){.dynamic-run-step-label::before{animation:none;}}
+@media (prefers-reduced-motion:reduce){
+  :root[data-dynamic-stream] #liveAssistantTurn .dynamic-run-step[data-busy] .dynamic-run-step-label{
+    animation:none;background-image:none;-webkit-text-fill-color:currentColor;
+  }
+}
 
 /* ── Turn footer (transparent mode: elapsed · tokens · TTFT · status) ─ */
 /* Mirrors the live run-status line for settled turns in transparent

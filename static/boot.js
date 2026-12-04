@@ -4255,6 +4255,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     window._showCliSessions=s.show_cli_sessions===true;
     window._showSidebarProjectFilters=s.show_sidebar_project_filters===true;
     _applyAssistantAvatar(s.assistant_avatar_version);
+    if(typeof applyAssistantNameColor==='function') applyAssistantNameColor(s.bot_name_color);
     window._showPreviousMessagingSessions=!!s.show_previous_messaging_sessions;
     window._soundEnabled=!!s.sound_enabled;
     window._notificationsEnabled=!!s.notifications_enabled;
@@ -4684,6 +4685,20 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
   // metadata settles in parallel.
   const _workspaceListReady=loadWorkspaceList();
   const _onboardingReady=_bootSettings.onboarding_completed?Promise.resolve(false):loadOnboardingWizard();
+  // A session to restore means the finished shell is list + transcript, not
+  // just the list. Declare that BEFORE the first sidebar payload so the loader
+  // doesn't lift early and then hand the user a transcript skeleton.
+  const _bootRestoreSid = (function(){
+    try{
+      const fromUrl = (typeof _sessionIdFromLocation==='function') ? _sessionIdFromLocation() : null;
+      return fromUrl || localStorage.getItem('hermes-webui-session');
+    }catch(_){ return null; }
+  })();
+  window._bootTranscriptPending = !!_bootRestoreSid;
+  const _finishBootTranscript = () => {
+    window._bootTranscriptPending = false;
+    if (typeof _hideBootLoader === 'function') _hideBootLoader();
+  };
   // Render the session list before restoring the saved conversation so a stale
   // saved-session/client-side boot error cannot leave the sidebar empty forever.
   await renderSessionList();
@@ -4779,6 +4794,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
         $('emptyState').style.display='';
         await renderSessionList();await _finalizeComposerPrefillOnBoot(prefillIntent);if(typeof startGatewaySSE==='function')startGatewaySSE();
         await _applyPendingPanelIntent();
+        _finishBootTranscript();
         return;
       }
       if(_rootPrefillNeedsFreshComposer(urlSession, savedLocal, prefillIntent)){
@@ -4793,16 +4809,26 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
         $('emptyState').style.display='';
         await renderSessionList();await _finalizeComposerPrefillOnBoot(prefillIntent);if(typeof startGatewaySSE==='function')startGatewaySSE();
         await _applyPendingPanelIntent();
+        _finishBootTranscript();
         return;
       }
       // A child row's new-tab link marks its URL exact (`?exact=1`) so this new
       // tab lands on that child instead of folding it into its compressed
       // parent's lineage row (#7429 review 2026-10-08). Ordinary deep links —
       // e.g. a historical lineage segment URL — keep landing on the tip.
-      if(!!urlSession&&typeof _sessionUrlRequestsExactTarget==='function'&&_sessionUrlRequestsExactTarget()){
-        await loadSession(saved, {preserveActiveInput:true, skipLineageResolve:true});
-      }else{
-        await loadSession(saved, {preserveActiveInput:true});
+      // Cold start must reveal the app ONCE, with the sidebar list AND this
+      // session's transcript already in place. Without the pending flag the
+      // loader lifts on the list payload, the pane shows a transcript skeleton,
+      // and the user watches a second loading phase they never asked for.
+      window._bootTranscriptPending=true;
+      try{
+        if(!!urlSession&&typeof _sessionUrlRequestsExactTarget==='function'&&_sessionUrlRequestsExactTarget()){
+          await loadSession(saved, {preserveActiveInput:true, skipLineageResolve:true});
+        }else{
+          await loadSession(saved, {preserveActiveInput:true});
+        }
+      }finally{
+        _finishBootTranscript();
       }
       // Hard refresh starts from the static HTML model list. Hydrate the live
       // catalog after the saved session is known, then re-apply that session's
@@ -4844,6 +4870,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
         $('emptyState').style.display='';
         await renderSessionList();await _finalizeComposerPrefillOnBoot(prefillIntent);if(typeof startGatewaySSE==='function')startGatewaySSE();
         await _applyPendingPanelIntent();
+        _finishBootTranscript();
         return;
       }
       // Restore the panel from localStorage when the session has a workspace.
@@ -4858,8 +4885,8 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
       syncTopbar();syncWorkspacePanelState();await renderSessionList();if(typeof startGatewaySSE==='function')startGatewaySSE();await checkInflightOnBoot(saved);await _finalizeComposerPrefillOnBoot(prefillIntent);
       // Applied last on purpose: a panel intent must not come at the cost of
       // the session restore or its in-flight stream recovery (#7652 r5).
-      await _applyPendingPanelIntent();return;}
-    catch(_){/* loadSession owns targeted 404 cleanup; retain unrelated saved sessions */}
+      await _applyPendingPanelIntent();_finishBootTranscript();return;}
+    catch(_){/* loadSession owns targeted 404 cleanup; retain unrelated saved sessions */ _finishBootTranscript();}
   }
   // no saved session - show empty state, wait for user to hit +
   S._bootReady=true;
@@ -4881,6 +4908,8 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
   await _applyPendingPanelIntent();
 })().catch(e=>{
   console.error('[hermes] boot failed', e);
+  window._bootTranscriptPending=false;
+  try{if(typeof _hideBootLoader==='function') _hideBootLoader();}catch(_){}
   try{S._bootReady=true;}catch(_){}
   try{syncTopbar();}catch(_){}
   try{syncWorkspacePanelState();}catch(_){}

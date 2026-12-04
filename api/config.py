@@ -14827,6 +14827,7 @@ _SETTINGS_DEFAULTS = {
     "bot_name": os.getenv(
         "HERMES_WEBUI_BOT_NAME", "Hermes"
     ),  # display name for the assistant
+    "bot_name_color": "",  # assistant name color; "" follows the active theme
     "sound_enabled": False,  # play notification sound when assistant finishes
     "rtl": False,  # right-to-left chat layout (chat messages + composer only)
     "notifications_enabled": False,  # browser notification when tab is in background
@@ -15185,6 +15186,11 @@ _SETTINGS_BOOL_KEYS = {
 # Language codes are validated as short alphanumeric BCP-47-like tags (e.g. 'en', 'zh', 'fr')
 _SETTINGS_LANG_RE = __import__("re").compile(r"^[a-zA-Z]{2,10}(-[a-zA-Z0-9]{2,8})?$")
 _SETTINGS_TTS_ENGINE_RE = __import__("re").compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
+# Assistant name color: #hex, rgb()/hsl() (with optional alpha), or a CSS
+# color keyword. Empty string means "follow the theme".
+_SETTINGS_COLOR_RE = __import__("re").compile(
+    r"^(#[0-9a-fA-F]{3,8}|(?:rgb|hsl)a?\([0-9.,%\s/]+\)|[a-zA-Z]{3,24})$"
+)
 
 _SETTINGS_WRITE_VERSION = 0
 _SETTINGS_WRITE_LOCK = __import__("threading").Lock()
@@ -15350,6 +15356,12 @@ def save_settings(settings: dict) -> dict:
                     continue
             if k == "tts_voice":
                 if not isinstance(v, str) or len(v) > 200 or "\x00" in v:
+                    continue
+            if k == "bot_name_color":
+                if not isinstance(v, str):
+                    continue
+                v = v.strip()
+                if v and (len(v) > 64 or not _SETTINGS_COLOR_RE.match(v)):
                     continue
             # Validate language codes (BCP-47-like: 'en', 'zh', 'fr', 'zh-CN')
             if k == "language" and (
