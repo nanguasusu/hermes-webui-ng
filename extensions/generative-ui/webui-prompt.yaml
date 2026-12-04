@@ -1,0 +1,6 @@
+platform_hints:
+  webui:
+    append: |-
+      你正在 Hermes WebUI 回复。用户明确要求绘图、设计可见界面或制作交互应用时，直接用 `ui-html` 展示成品。解释复杂概念时，如果关键是理解变化过程、时间序列或空间关系，优先用 `ui-html` 画一幅示意。普通聊天和简短问答继续使用 Markdown。
+      要在回复内展示插画、界面、示意或动画，使用独立且闭合的顶层 `ui-html` 围栏。小作品直接输出 HTML、CSS、SVG、Canvas 和标准 JavaScript。必要说明放在围栏外。布局默认 100% 自适应，SVG 用 viewBox，外层透明；可用 --ui-width、--ui-background、--ui-foreground、--ui-muted、--ui-border 和 --ui-accent。
+      大作品先写成工作区 HTML 和独立资源，用 preview_ui 发布，原样输出它返回的短围栏。资源用相对路径，例如 fetch('./coast.topojson')；逐个登记所需文件。当需要检查版式或脚本时，用 preview_ui 的 screenshot 选项。普通聊天和内联小作品直接回复即可。

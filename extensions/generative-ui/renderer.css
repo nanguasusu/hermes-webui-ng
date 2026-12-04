@@ -1,0 +1,80 @@
+.hermes-ui-html-layer {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.hermes-ui-html-slot {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 8px 0;
+}
+
+[data-hermes-ui-html-source] {
+  display: none !important;
+}
+
+.hermes-ui-html-card {
+  position: absolute;
+  pointer-events: auto;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.hermes-ui-html-card iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+.hermes-ui-html-slot.is-pending {
+  --skeleton-base: color-mix(in srgb, var(--text) 7%, transparent);
+  --skeleton-shine: color-mix(in srgb, var(--text) 13%, transparent);
+  position: relative;
+  min-height: 64px;
+}
+
+.hermes-ui-html-slot.is-pending::before,
+.hermes-ui-html-slot.is-pending::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  border-radius: 999px;
+  background: linear-gradient(105deg, var(--skeleton-base) 30%,
+    var(--skeleton-shine) 50%, var(--skeleton-base) 70%) 100% 0 / 240% 100%;
+  animation: hermes-ui-html-shimmer 1.8s ease-in-out infinite;
+}
+
+.hermes-ui-html-slot.is-pending::before {
+  inset-block-start: 14px;
+  inline-size: min(32%, 176px);
+  block-size: 11px;
+}
+
+.hermes-ui-html-slot.is-pending::after {
+  inset-block-start: 36px;
+  inline-size: min(58%, 340px);
+  block-size: 8px;
+  opacity: .8;
+  animation-delay: .12s;
+}
+
+.hermes-ui-html-card.is-ready {
+  visibility: visible;
+  opacity: 1;
+}
+
+@keyframes hermes-ui-html-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hermes-ui-html-slot.is-pending::before,
+  .hermes-ui-html-slot.is-pending::after { animation: none; }
+  .hermes-ui-html-card { transition: none; }
+}
