@@ -4997,9 +4997,17 @@ body.resizing .sidebar{transition:none!important;}
   cursor:default;user-select:none;-webkit-user-select:none;
 }
 :root[data-dynamic-stream] #liveAssistantTurn .assistant-turn-blocks > :is(
-  .transparent-event-row,.transparent-event-controls,.assistant-segment,.agent-activity-thinking,
+  .transparent-event-row:not([data-event-type="prose"]),.transparent-event-controls,.agent-activity-thinking,
   .tool-worklog-group,.tool-call-group,.interim-collapse-toggle,#liveRunStatus
 ){display:none;}
+/* The streamed answer must stay visible. Hiding .assistant-segment here made
+   the reply appear only at settle time, which reads as "no streaming". */
+:root[data-dynamic-stream] #liveAssistantTurn .dynamic-run-step:not(:has(.dynamic-run-step-label)){display:none;}
+/* The prose row arrives as a transparent-event-row card; in Dynamic Stream it
+   should read as plain message text, not a bordered trace entry. */
+:root[data-dynamic-stream] #liveAssistantTurn .transparent-event-row[data-event-type="prose"]{
+  border:0;background:transparent;box-shadow:none;margin:0;max-width:none;width:auto;
+}
 .dynamic-run-step-label{
   position:absolute;left:0;top:0;height:100%;width:max-content;max-width:100%;
   line-height:24px;

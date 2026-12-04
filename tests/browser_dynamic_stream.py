@@ -70,6 +70,16 @@ def exercise(browser, base, workspace, width, reduced_motion):
         assert composer.bounding_box()["y"] == composer_y
         assert slot.bounding_box()["y"] == slot_y
 
+        # The answer must stream into the live turn. It used to stay hidden
+        # until settle, which made Dynamic Stream look like a one-shot reply.
+        page.evaluate("() => emitStep('token',{text:'The steps are '})")
+        live_seg = page.locator('#liveAssistantTurn .transparent-event-row[data-event-type="prose"]').first
+        expect(live_seg).to_be_visible()
+        expect(live_seg).to_contain_text("The steps")
+        # ...and the step line yields to it instead of sitting above the prose
+        expect(page.locator("#liveAssistantTurn .dynamic-run-step-label")).to_have_count(0)
+        expect(slot).to_be_hidden()
+
         reply = "The steps are complete."
         messages = [{"role": "user", "content": "Check the steps"},
                     {"role": "assistant", "content": reply, "_anchor_stream_id": stream_id}]
