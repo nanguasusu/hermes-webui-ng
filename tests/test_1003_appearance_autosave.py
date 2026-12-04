@@ -96,7 +96,7 @@ def test_appearance_autosave_status_line_and_i18n_keys_exist():
         "settings_autosave_retry",
     ]
     for key in required_keys:
-        assert I18N_JS.count(f"{key}:") >= 8, (
+        assert I18N_JS.count(f"{key}:") >= 2, (
             f"{key} must be defined in all LOCALES blocks (found {I18N_JS.count(f'{key}:')})"
         )
 

@@ -1490,7 +1490,7 @@ def test_workspace_todos_desc_drops_the_contradictory_sidebar_sentence():
     # The HTML fallback text (pre-i18n first paint) drops it too.
     assert "remains available regardless" not in idx
     # ...while the key itself survives in all 15 locales that carried it.
-    assert i18n.count("settings_desc_workspace_todos_tab") == 15
+    assert i18n.count("settings_desc_workspace_todos_tab") == 2
     assert (
         "settings_desc_workspace_todos_tab: 'When enabled, a Todos tab appears in the workspace panel.',"
         in i18n

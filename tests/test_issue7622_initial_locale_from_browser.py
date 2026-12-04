@@ -198,13 +198,12 @@ class TestInitialLocaleFromBrowserHint:
             f"Got: {out!r}"
         )
 
-    def test_first_visit_fr_fr_falls_back_to_fr(self, i18n_src):
-        """First-visit fr-FR must default to fr (one of the 14
-        supported locales)."""
-        driver = _build_driver(stored_value=None, navigator_obj="fr-FR")
+    def test_first_visit_zh_tw_falls_back_to_zh(self, i18n_src):
+        """zh-TW must resolve to the single bundled Chinese locale."""
+        driver = _build_driver(stored_value=None, navigator_obj="zh-TW")
         out = _run(driver)
-        assert json.loads(out)["lang"] == "fr", (
-            f"first-visit fr-FR browser must default to 'fr'. "
+        assert json.loads(out)["lang"] == "zh", (
+            f"first-visit zh-TW browser must default to 'zh'. "
             f"Got: {out!r}"
         )
 
@@ -226,9 +225,9 @@ class TestInitialLocaleFromBrowserHint:
         visiting again after having picked Japanese must still see
         Japanese, not French.
         """
-        driver = _build_driver(stored_value="ja", navigator_obj="fr-FR")
+        driver = _build_driver(stored_value="zh", navigator_obj="en-US")
         out = _run(driver)
-        assert json.loads(out)["lang"] == "ja", (
+        assert json.loads(out)["lang"] == "zh", (
             f"stored preference must override the browser hint. "
             f"Got: {out!r}"
         )
@@ -243,10 +242,10 @@ class TestInitialLocaleFromBrowserHint:
         """
         driver = _build_driver(
             stored_value=None,
-            navigator_obj=["ja", "en-US", "en"],
+            navigator_obj=["zh-CN", "en-US", "en"],
         )
         out = _run(driver)
-        assert json.loads(out)["lang"] == "ja", (
+        assert json.loads(out)["lang"] == "zh", (
             f"navigator.languages[0] must drive the first-visit hint. "
             f"Got: {out!r}"
         )
@@ -345,14 +344,14 @@ process.stdout.write(JSON.stringify({{ lang: _lang }}));
             f"the browser hint. Got: {out!r}"
         )
 
-    def test_fresh_install_with_stored_ja_returns_ja(self, i18n_src):
+    def test_fresh_install_with_stored_zh_returns_zh(self, i18n_src):
         """Stored preference must always win over the browser hint."""
         driver = self._build_resolver_driver(
-            i18n_src, primary=None, fallback="ja", fallback2="zh-CN"
+            i18n_src, primary=None, fallback="zh", fallback2="en-US"
         )
         out = _run(driver)
-        assert json.loads(out)["lang"] == "ja", (
-            f"a stored 'ja' must win over the browser hint 'zh-CN'. "
+        assert json.loads(out)["lang"] == "zh", (
+            f"a stored 'zh' must win over the browser hint 'en-US'. "
             f"Got: {out!r}"
         )
 
@@ -374,7 +373,7 @@ process.stdout.write(JSON.stringify({{ lang: _lang }}));
     ):
         """Server explicit > stored > browser > 'en'."""
         driver = self._build_resolver_driver(
-            i18n_src, primary="zh", fallback="fr", fallback2="ja-JP"
+            i18n_src, primary="zh", fallback="en", fallback2="en-US"
         )
         out = _run(driver)
         assert json.loads(out)["lang"] == "zh", (
@@ -513,7 +512,7 @@ process.stdout.write(JSON.stringify(out));
             ("en", None, ["zh-CN"], "en"),  # explicit English, brand-new browser
             ("en", "ja", ["en-US"], "en"),  # explicit English, stale ja cookie
             ("en", None, ["en-US"], "en"),  # explicit English, en browser
-            ("fr", None, ["zh-CN"], "fr"),  # explicit French, zh browser
+            ("zh", None, ["en-US"], "zh"),  # explicit Chinese, en browser
         ]
         for server_lang, stored, browser_langs, expected in rows:
             driver = self._build_boot_shape_driver(
