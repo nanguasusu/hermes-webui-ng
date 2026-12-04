@@ -16884,7 +16884,9 @@ function _dynamicRunStepLabel(rows){
   // the mode setting decides what history keeps, not whether the live line
   // may say what is happening.
   if(latest?.role==='thinking') return {label:t('dynamic_stream_thinking'),busy:true};
-  if(latest?.role==='prose'&&latest.source_event_type==='token') return {label:t('dynamic_stream_responding'),busy:true};
+  // Once the answer starts streaming, the step line steps aside: the prose is
+  // the live feedback now, and keeping both would duplicate the signal.
+  if(latest?.role==='prose'&&latest.source_event_type==='token') return {label:'',busy:false};
   if(latest?.source_event_type==='interim_assistant'){
     const preview=_transparentEventPreview(latest.text);
     if(preview) return {label:preview,busy:false};
