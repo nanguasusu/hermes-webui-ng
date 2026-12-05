@@ -17480,6 +17480,8 @@ _SHELL_ASSET_FILES: tuple[str, ...] = (
     "extension_settings.js",
     "onboarding.js",
     "outline.js",
+    "server-panel.js",
+    "server-panel.css",
 )
 
 
@@ -18712,6 +18714,24 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/system/health":
         j(handler, build_system_health_payload())
+        return True
+
+    if parsed.path == "/api/server-panel":
+        from api.server_panel import build_server_panel_payload
+
+        j(handler, build_server_panel_payload())
+        return True
+
+    if parsed.path == "/api/server-panel/vnc":
+        # 302 straight to noVNC with the password folded in, so the popover's
+        # "enter noVNC" button needs no manual typing. The password stays out
+        # of the JSON payload above on purpose.
+        from api.server_panel import vnc_redirect_url
+
+        handler.send_response(302)
+        handler.send_header("Location", vnc_redirect_url() or "/")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
         return True
 
     if parsed.path == "/api/models":
