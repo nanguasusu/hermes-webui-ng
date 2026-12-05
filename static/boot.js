@@ -291,6 +291,126 @@ function _forceMobileViewportReflow(){
   });
 }
 
+// ── Welcome hero morph when the soft keyboard changes the layout ──────────
+// The welcome panel has two shapes: a compact inline grid on tall viewports and
+// the stacked hero once the viewport drops below 480px. With
+// interactive-widget=resizes-content the soft keyboard really shrinks the
+// layout viewport, so opening it re-evaluates @media(min-height:480px) and the
+// panel jumps between two layouts that share no animatable property (display,
+// grid-template-columns, font-size). CSS cannot bridge that gap, so we snapshot
+// the outgoing boxes on focus/focusout and FLIP each part into its new box,
+// staggered so the title lands after the icon and the subtitle fades in last.
+const WELCOME_MORPH_PARTS=['.empty-logo','h2','p','.suggestion-grid'];
+const WELCOME_MORPH_DELAY=[0,60,140,180];
+const WELCOME_MORPH_DUR=380;
+const WELCOME_MORPH_EASE='cubic-bezier(.22,.61,.36,1)';
+let _welcomeMorphSnap=null;
+let _welcomeMorphAt=0;
+
+function _welcomeMorphTargets(){
+  const root=$('emptyState');
+  if(!root||root.classList.contains('no-welcome')||!root.offsetParent) return [];
+  const out=[];
+  for(const sel of WELCOME_MORPH_PARTS){
+    const el=root.querySelector(':scope > '+sel);
+    if(el) out.push(el);
+  }
+  return out;
+}
+
+function _captureWelcomeMorph(){
+  const parts=_welcomeMorphTargets();
+  if(!parts.length) return;
+  _welcomeMorphAt=Date.now();
+  _welcomeMorphSnap=parts.map(el=>{
+    const r=el.getBoundingClientRect();
+    return {el,rect:r,shown:r.width>0&&r.height>0};
+  });
+}
+
+function _playWelcomeMorph(){
+  const snap=_welcomeMorphSnap;
+  _welcomeMorphSnap=null;
+  if(!snap||!snap.length) return;
+  if(Date.now()-_welcomeMorphAt>2000) return;   // stale: viewport moved for another reason
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // Media-query change usually arrives after the new layout is committed, so
+  // measure right away. Some engines (and viewport emulation) notify earlier,
+  // where every box still measures as its old self — then retry once on the
+  // next frame, before that frame paints.
+  if(!_runWelcomeMorph(snap)) requestAnimationFrame(()=>_runWelcomeMorph(snap));
+}
+
+function _runWelcomeMorph(snap){
+  let tail=0, moved=false;
+  snap.forEach((item,i)=>{
+    const {el,rect:old,shown}=item;
+    const now=el.getBoundingClientRect();
+    const delay=WELCOME_MORPH_DELAY[i]||0;
+    tail=Math.max(tail,delay+WELCOME_MORPH_DUR);
+    if(!now.width&&!now.height) return;
+    if(!shown){                                   // was hidden, now laid out → ease it up
+      el.style.transition='none';
+      el.style.opacity='0';
+      el.style.transform='translateY(-10px)';
+      el.style.willChange='opacity,transform';
+      void getComputedStyle(el).transform;   // flush the start state, else both writes collapse into one
+      el.style.transition=`opacity ${WELCOME_MORPH_DUR}ms ${WELCOME_MORPH_EASE} ${delay}ms,transform ${WELCOME_MORPH_DUR}ms ${WELCOME_MORPH_EASE} ${delay}ms`;
+      el.style.opacity='';
+      el.style.transform='';
+      moved=true;
+      return;
+    }
+    const dx=old.left-now.left, dy=old.top-now.top;
+    const sx=now.width?old.width/now.width:1;
+    const sy=now.height?old.height/now.height:1;
+    if(Math.abs(dx)<1&&Math.abs(dy)<1&&Math.abs(sx-1)<.01&&Math.abs(sy-1)<.01) return;
+    el.style.transition='none';
+    el.style.transformOrigin='0 0';
+    el.style.willChange='transform';
+    el.style.transform=`translate(${dx}px,${dy}px) scale(${sx},${sy})`;
+    void getComputedStyle(el).transform;   // flush the start state, else both writes collapse into one
+    el.style.transition=`transform ${WELCOME_MORPH_DUR}ms ${WELCOME_MORPH_EASE} ${delay}ms`;
+    el.style.transform='';
+    moved=true;
+  });
+  if(!moved) return false;   // nothing to animate yet; caller retries on the next frame
+  setTimeout(()=>{
+    snap.forEach(({el})=>{
+      el.style.transition='';
+      el.style.transform='';
+      el.style.transformOrigin='';
+      el.style.willChange='';
+      el.style.opacity='';
+    });
+  },tail+120);
+  return true;
+}
+
+(function initWelcomeMorph(){
+  if(!window.matchMedia) return;
+  const coarse=()=>window.matchMedia('(pointer:coarse)').matches;
+  const inComposer=e=>e.target instanceof Element&&!!e.target.closest('#composerWrap');
+  // pointerdown lands before focus and before the keyboard resize, so it is the
+  // earliest reliable point to remember the compact shape.
+  const remember=e=>{
+    if(!coarse()||!inComposer(e)) return;
+    _captureWelcomeMorph();
+  };
+  document.addEventListener('pointerdown',remember,true);
+  document.addEventListener('focusin',e=>{
+    if(!coarse()||!inComposer(e)) return;
+    if(_welcomeMorphSnap) return;       // pointerdown already caught this open
+    _captureWelcomeMorph();             // keyboard about to open: keep the compact shape
+  },true);
+  document.addEventListener('focusout',e=>{
+    if(!coarse()||!inComposer(e)) return;
+    setTimeout(_captureWelcomeMorph,0); // keyboard about to close: keep the stacked shape
+  },true);
+  const mq=window.matchMedia('(min-height:480px)');
+  if(mq.addEventListener) mq.addEventListener('change',()=>_playWelcomeMorph());
+})();
+
 function _syncWorkspacePanelInlineWidth(){
   const {panel}= _workspacePanelEls();
   if(!panel) return;
