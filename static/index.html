@@ -71,6 +71,7 @@
   }
 })()</script>
 <link rel="stylesheet" href="static/style.css?v=__WEBUI_VERSION__">
+<link rel="stylesheet" href="static/server-panel.css?v=__WEBUI_VERSION__">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css" integrity="sha384-LJcOxlx9IMbNXDqJ2axpfEQKkAYbFjJfhXexLfiRJhjDU81mzgkiQq8rkV0j6dVh" crossorigin="anonymous">
   <!-- KaTeX math rendering CSS (loaded eagerly from vendored assets to prevent font CSP noise) -->
   <link rel="stylesheet" href="static/vendor/katex/0.16.22/katex.min.css">
@@ -193,7 +194,105 @@
       <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
     </svg>
   </button>
+  <button class="app-titlebar-server" id="btnServerPanel" type="button" aria-label="服务器状态" aria-haspopup="true" aria-expanded="false" title="服务器状态">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="16" height="16">
+      <rect x="2" y="4" width="20" height="13" rx="2"/>
+      <line x1="8" y1="21" x2="16" y2="21"/>
+      <line x1="12" y1="17" x2="12" y2="21"/>
+    </svg>
+    <span class="app-titlebar-server-label">服务器</span>
+    <span class="server-topdot" id="serverTopDot" aria-hidden="true"></span>
+  </button>
 </header>
+
+<div class="server-popover" id="serverPopover" hidden role="dialog" aria-label="服务器状态">
+  <div class="server-pop-head">
+    <span class="server-pop-title">服务器状态</span>
+    <span class="server-pop-badge" id="serverPopBadge"><i></i>在线</span>
+  </div>
+
+  <div class="server-hostcard">
+    <span class="server-hostcard-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="18" height="18">
+        <rect x="3" y="4" width="18" height="7" rx="1.5"/>
+        <rect x="3" y="13" width="18" height="7" rx="1.5"/>
+        <line x1="7" y1="7.5" x2="7.01" y2="7.5"/>
+        <line x1="7" y1="16.5" x2="7.01" y2="16.5"/>
+      </svg>
+    </span>
+    <span class="server-hostcard-body">
+      <b id="serverHostName">服务器</b>
+      <small id="serverHostMeta">—</small>
+    </span>
+    <span class="server-hostcard-chevron" aria-hidden="true">›</span>
+  </div>
+
+  <div class="server-metrics">
+    <div class="server-metric">
+      <span class="server-metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><line x1="9" y1="2" x2="9" y2="5"/><line x1="15" y1="2" x2="15" y2="5"/><line x1="9" y1="19" x2="9" y2="22"/><line x1="15" y1="19" x2="15" y2="22"/><line x1="2" y1="9" x2="5" y2="9"/><line x1="2" y1="15" x2="5" y2="15"/><line x1="19" y1="9" x2="22" y2="9"/><line x1="19" y1="15" x2="22" y2="15"/></svg>
+      </span>
+      <span class="server-metric-main">
+        <span class="server-metric-top"><span>CPU</span><span class="server-metric-val" id="serverCpuVal">—</span></span>
+        <span class="server-bar"><i id="serverCpuBar"></i></span>
+      </span>
+    </div>
+
+    <div class="server-metric">
+      <span class="server-metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="3" y="7" width="18" height="10" rx="2"/><line x1="7" y1="11" x2="7" y2="13"/><line x1="11" y1="11" x2="11" y2="13"/><line x1="15" y1="11" x2="15" y2="13"/></svg>
+      </span>
+      <span class="server-metric-main">
+        <span class="server-metric-top"><span>内存</span><span class="server-metric-val" id="serverMemVal">—</span></span>
+        <span class="server-bar"><i id="serverMemBar"></i></span>
+      </span>
+    </div>
+
+    <div class="server-metric">
+      <span class="server-metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
+      </span>
+      <span class="server-metric-main">
+        <span class="server-metric-top"><span>磁盘</span><span class="server-metric-val" id="serverDiskVal">—</span></span>
+        <span class="server-bar"><i id="serverDiskBar"></i></span>
+      </span>
+    </div>
+
+    <div class="server-metric server-metric--plain">
+      <span class="server-metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5.5 5.5 0 0 1 7 0"/><line x1="12" y1="19.5" x2="12.01" y2="19.5"/></svg>
+      </span>
+      <span class="server-metric-main">
+        <span class="server-metric-top"><span>网络</span><span class="server-metric-val" id="serverNetVal">—</span></span>
+      </span>
+    </div>
+
+    <div class="server-metric server-metric--plain">
+      <span class="server-metric-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+      </span>
+      <span class="server-metric-main">
+        <span class="server-metric-top"><span>noVNC</span><span class="server-metric-val" id="serverVncVal">—</span></span>
+      </span>
+    </div>
+  </div>
+
+  <a class="server-vnc-btn" id="serverVncBtn" href="/api/server-panel/vnc" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+    进入 noVNC
+  </a>
+
+  <div class="server-pop-foot">
+    <button type="button" class="server-more-btn" id="serverMoreBtn">更多详情<span aria-hidden="true">›</span></button>
+  </div>
+  <div class="server-more" id="serverMore" hidden>
+    <div class="server-more-row"><span>主机</span><b id="serverMoreHost">—</b></div>
+    <div class="server-more-row"><span>系统</span><b id="serverMoreOs">—</b></div>
+    <div class="server-more-row"><span>核心</span><b id="serverMoreCores">—</b></div>
+    <div class="server-more-row"><span>运行</span><b id="serverMoreUptime">—</b></div>
+    <div class="server-more-row"><span>VNC 端口</span><b id="serverMoreVncPorts">—</b></div>
+  </div>
+</div>
 <div class="layout">
   <nav class="rail" aria-label="Primary navigation">
     <button class="rail-btn nav-tab active has-tooltip" data-panel="chat" onclick="switchPanel('chat',{fromRailClick:true})" data-tooltip="Chat" data-i18n-title="tab_chat" aria-label="Chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
@@ -1982,6 +2081,7 @@
 <script src="static/panels.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/onboarding.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/boot.js?v=__WEBUI_VERSION__" defer></script>
+<script src="static/server-panel.js?v=__WEBUI_VERSION__" defer></script>
 <script src="static/outline.js?v=__WEBUI_VERSION__" defer></script>
 
 <!-- Kanban: create/rename board modal — used for both flows. -->
