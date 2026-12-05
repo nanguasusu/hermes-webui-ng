@@ -443,6 +443,67 @@ function _hasWorkspacePreviewVisible(){
   return !!(preview&&preview.classList.contains('visible'));
 }
 
+// A phone drawer is a same-document navigation layer. Keep its URL unchanged:
+// Back dismisses it without loading the conversation again or detaching its SSE.
+const _MOBILE_SIDEBAR_HISTORY_KEY='hermes_mobile_sidebar';
+let _mobileSidebarHistoryOpen=!!window.history.state?.[_MOBILE_SIDEBAR_HISTORY_KEY];
+let _mobileSidebarHistoryClosing=false;
+let _mobileSidebarPendingSessionUrl=null;
+
+function _syncMobileSidebarHistory(open){
+  if(_mobileSidebarHistoryClosing)return;
+  const history=window.history;
+  if(open){
+    if(_mobileSidebarHistoryOpen)return;
+    try{
+      history.pushState({...history.state,[_MOBILE_SIDEBAR_HISTORY_KEY]:true},'',window.location.href);
+      _mobileSidebarHistoryOpen=true;
+    }catch(_e){ /* A browser denying history must not prevent opening the drawer. */ }
+  }else if(_mobileSidebarHistoryOpen){
+    _mobileSidebarHistoryOpen=false;
+    if(history.state?.[_MOBILE_SIDEBAR_HISTORY_KEY]){
+      _mobileSidebarHistoryClosing=true;
+      history.back();
+    }
+  }
+}
+
+// Explicit closes traverse asynchronously. Wait before publishing a new session
+// URL, otherwise pushState can race Back and leave the address on the old chat.
+function _deferMobileSidebarSessionUrl(sid){
+  if(!_mobileSidebarHistoryOpen&&!_mobileSidebarHistoryClosing)return false;
+  _mobileSidebarPendingSessionUrl=sid;
+  if(_mobileSidebarHistoryOpen)closeMobileSidebar();
+  return true;
+}
+
+function _onMobileSidebarPopState(event){
+  if(_mobileSidebarHistoryClosing){
+    _mobileSidebarHistoryClosing=false;
+    event.stopImmediatePropagation();
+    const sid=_mobileSidebarPendingSessionUrl;
+    _mobileSidebarPendingSessionUrl=null;
+    if(sid)_setActiveSessionUrl(sid);
+    // Reopening before the asynchronous Back settles still gets one layer.
+    const sidebar=document.querySelector('.sidebar');
+    _syncMobileSidebarHistory(_isPhoneWidthViewport()&&!!sidebar?.classList.contains('mobile-open'));
+    return true;
+  }
+  if(_mobileSidebarHistoryOpen&&!event.state?.[_MOBILE_SIDEBAR_HISTORY_KEY]){
+    _mobileSidebarHistoryOpen=false;
+    event.stopImmediatePropagation();
+    dismissMobileSidebar();
+    return true;
+  }else if(event.state?.[_MOBILE_SIDEBAR_HISTORY_KEY]&&_isPhoneWidthViewport()){
+    // Forward may revisit the drawer entry after a Back dismissal.
+    _mobileSidebarHistoryOpen=true;
+    event.stopImmediatePropagation();
+    _openMobileSidebarFromGesture();
+    return true;
+  }
+  return false;
+}
+
 // Take an off-canvas panel out of the tab order (and of AT/hit-testing) while it
 // closes. The closed panels stay laid out so their slide-out can animate, which
 // leaves their whole subtree tabbable during the closing window — the subtree only
@@ -480,6 +541,7 @@ function _setPanelInert(panel, open){
     if(armed)panel.setAttribute('inert','');
     else panel.removeAttribute('inert');
   }catch(_){}
+  if(typeof _syncMobileSidebarHistory==='function'&&panel.classList.contains('sidebar'))_syncMobileSidebarHistory(open&&compact);
 }
 
 // Park focus somewhere real when an off-canvas panel closes out from under it (#7713).
@@ -766,6 +828,7 @@ function toggleMobileSidebar(){
   }
 }
 function closeMobileSidebar(returnFocusTo){
+  if(typeof _cancelPwaSidebarDrag==='function')_cancelPwaSidebarDrag();
   const sidebar=document.querySelector('.sidebar');
   const overlay=$('mobileOverlay');
   if(sidebar)sidebar.classList.remove('mobile-open','mobile-session-page','mobile-panel-drawer');
@@ -791,8 +854,7 @@ function dismissMobileSidebar(){
 
 const _PWA_SIDEBAR_SWIPE_EDGE=80;
 const _PWA_SIDEBAR_SWIPE_CLAIM=10;
-const _PWA_SIDEBAR_SWIPE_TRIGGER=64;
-const _PWA_SIDEBAR_SWIPE_MAX_VERTICAL=56;
+const _PWA_SIDEBAR_SWIPE_VELOCITY=0.5;
 let _pwaSidebarSwipe=null;
 
 function _isPwaStandalone(){
@@ -844,42 +906,129 @@ function _swipeHitsRect(point,id){
   const r=el.getBoundingClientRect();
   return point.clientX>=r.left&&point.clientX<=r.right&&point.clientY>=r.top&&point.clientY<=r.bottom;
 }
+function _sidebarSwipeHasHorizontalContent(target){
+  if(target?.closest?.('pre,code,table,[role="slider"],[data-sidebar-swipe-ignore]'))return true;
+  for(let el=target;el&&el!==document.body;el=el.parentElement){
+    if(el.scrollWidth>el.clientWidth+1&&/auto|scroll/.test(getComputedStyle(el).overflowX))return true;
+  }
+  return false;
+}
+
+function _clearPwaSidebarDragPaint(swipe){
+  if(!swipe?.sidebar)return;
+  swipe.sidebar.classList.remove('mobile-dragging');
+  swipe.sidebar.style.removeProperty('--sidebar-drag-x');
+  const overlay=$('mobileOverlay');
+  if(overlay){
+    overlay.classList.remove('mobile-dragging');
+    overlay.style.removeProperty('--sidebar-drag-progress');
+  }
+}
+
+function _cancelPwaSidebarDrag(){
+  const swipe=_pwaSidebarSwipe;
+  _pwaSidebarSwipe=null;
+  _clearPwaSidebarDragPaint(swipe);
+}
+
 function _onPwaSidebarSwipeStart(e){
+  if(_isTouchPointerEvent(e))return; // Touch Events own touch; pointers cover pens.
+  if(e.touches&&e.touches.length!==1){_cancelPwaSidebarDrag();return;}
   if(_isDesktopWidth())return;
-  if(_isTouchPointerEvent(e))return;
-  if(e.pointerType==='mouse'||(e.pointerType&&e.pointerType!=='touch'&&e.pointerType!=='pen'))return;
-  if(document.querySelector('.sidebar')?.classList.contains('mobile-open'))return;
+  if(e.pointerType==='mouse'||(e.pointerType&&e.pointerType!=='pen'))return;
+  _cancelPwaSidebarDrag();
+  const sidebar=document.querySelector('.sidebar');
+  if(!sidebar)return;
+  const wasOpen=sidebar.classList.contains('mobile-open');
   const point=_pwaSidebarSwipePoint(e);
   if(!point)return;
-  if(point.clientX>_PWA_SIDEBAR_SWIPE_EDGE)return;
-  if(_isInteractiveSwipeTarget(e.target))return;
-  // hwc: sidebar-typing-lock — composer and the message field. A real keyboard
-  // inset grows .composer-wrap padding, so this rect already covers that band.
-  if(_swipeHitsRect(point,'composerWrap')||_swipeHitsRect(point,'msg'))return;
-  _pwaSidebarSwipe={startX:point.clientX,startY:point.clientY,active:true,opened:false};
+  if(wasOpen){
+    if(!e.target?.closest?.('.sidebar,#mobileOverlay'))return;
+    const control=e.target.closest('input,textarea,select,button,a,[contenteditable="true"]');
+    // Conversation titles are semantic buttons, but their surface also owns
+    // row long-press/drag gestures. Keep other controls directly interactive.
+    if(control&&!control.matches('.session-title'))return;
+  }else{
+    // The chat background also accepts right-drags; horizontal code/table
+    // scrolling, the composer, controls and floating menus keep their gestures.
+    if(point.clientX>_PWA_SIDEBAR_SWIPE_EDGE&&!e.target?.closest?.('.messages'))return;
+    if(_isInteractiveSwipeTarget(e.target))return;
+    if(_swipeHitsRect(point,'composerWrap')||_swipeHitsRect(point,'msg'))return;
+  }
+  if(_sidebarSwipeHasHorizontalContent(e.target))return;
+  _pwaSidebarSwipe={sidebar,target:e.target,wasOpen,startX:point.clientX,startY:point.clientY,
+    lastX:point.clientX,lastTime:e.timeStamp,velocity:0,dx:0,claimed:false,pointerId:e.pointerId};
 }
 
 function _onPwaSidebarSwipeMove(e){
   if(_isTouchPointerEvent(e))return;
   const swipe=_pwaSidebarSwipe;
-  if(!swipe||!swipe.active||swipe.opened)return;
+  if(!swipe)return;
+  if(e.touches&&e.touches.length!==1){_cancelPwaSidebarDrag();return;}
+  if(e.pointerId!==undefined&&e.pointerId!==swipe.pointerId)return;
   const point=_pwaSidebarSwipePoint(e);
   if(!point)return;
   const dx=point.clientX-swipe.startX;
   const dy=point.clientY-swipe.startY;
-  if(dx<0||Math.abs(dy)>_PWA_SIDEBAR_SWIPE_MAX_VERTICAL*1.5){_pwaSidebarSwipe=null;return;}
-  if(dx>=_PWA_SIDEBAR_SWIPE_CLAIM&&dx>Math.abs(dy)*1.2){
-    if(e.cancelable)e.preventDefault();
+  const travel=swipe.wasOpen?-dx:dx;
+  if(!swipe.claimed){
+    if(travel < -_PWA_SIDEBAR_SWIPE_CLAIM
+      ||(Math.abs(dy)>_PWA_SIDEBAR_SWIPE_CLAIM&&Math.abs(dy)>Math.abs(dx))){
+      _cancelPwaSidebarDrag();return;
+    }
+    if(travel<_PWA_SIDEBAR_SWIPE_CLAIM||Math.abs(dx)<=Math.abs(dy)*1.2)return;
+    if(!e.cancelable){_cancelPwaSidebarDrag();return;}
+    swipe.width=swipe.sidebar.getBoundingClientRect().width;
+    if(!swipe.width){_cancelPwaSidebarDrag();return;}
+    swipe.claimed=true;
+    if(!swipe.wasOpen){
+      try{if(typeof _syncMobileSidebarPanelFromMainView==='function')_syncMobileSidebarPanelFromMainView();}catch(_){}
+    }
+    // Stop a row's pending tap/long-press/swipe before drawer movement takes
+    // ownership. Otherwise a left drag intended to dismiss could delete it.
+    swipe.target.closest?.('.session-item')?.dispatchEvent(new Event('hermes:sidebar-drag'));
+    swipe.sidebar.classList.add('mobile-dragging');
+    $('mobileOverlay')?.classList.add('mobile-dragging');
   }
-  if(dx>=_PWA_SIDEBAR_SWIPE_TRIGGER&&Math.abs(dy)<=_PWA_SIDEBAR_SWIPE_MAX_VERTICAL&&dx>Math.abs(dy)*1.5){
-    if(e.cancelable)e.preventDefault();
-    swipe.opened=true;
-    _openMobileSidebarFromGesture();
-  }
+  if(e.cancelable)e.preventDefault();
+  e.stopPropagation();
+  const elapsed=e.timeStamp-swipe.lastTime;
+  if(elapsed>0)swipe.velocity=(point.clientX-swipe.lastX)/elapsed;
+  swipe.lastX=point.clientX;
+  swipe.lastTime=e.timeStamp;
+  swipe.dx=dx;
+  const x=Math.max(-swipe.width,Math.min(0,(swipe.wasOpen?0:-swipe.width)+dx));
+  swipe.sidebar.style.setProperty('--sidebar-drag-x',x+'px');
+  $('mobileOverlay')?.style.setProperty('--sidebar-drag-progress',String(1+x/swipe.width));
 }
 
-function _onPwaSidebarSwipeEnd(e){if(_isTouchPointerEvent(e))return;_pwaSidebarSwipe=null;}
-function _onPwaSidebarSwipeCancel(e){if(_isTouchPointerEvent(e))return;_pwaSidebarSwipe=null;}
+function _onPwaSidebarSwipeEnd(e){
+  if(_isTouchPointerEvent(e))return;
+  const swipe=_pwaSidebarSwipe;
+  if(!swipe)return;
+  if(e.pointerId!==undefined&&e.pointerId!==swipe.pointerId)return;
+  _pwaSidebarSwipe=null;
+  if(!swipe.claimed)return;
+  if(e.cancelable)e.preventDefault(); // No compatibility click after a drag.
+  e.stopPropagation();
+  const travel=swipe.wasOpen?-swipe.dx:swipe.dx;
+  const velocity=e.timeStamp-swipe.lastTime<=100?swipe.velocity:0;
+  const speed=swipe.wasOpen?-velocity:velocity;
+  const commit=travel>=swipe.width*0.4
+    ||(travel>=_PWA_SIDEBAR_SWIPE_CLAIM&&speed>=_PWA_SIDEBAR_SWIPE_VELOCITY);
+  // Flush the finger position before restoring transitions to the final state.
+  swipe.sidebar.getBoundingClientRect();
+  if(commit){
+    if(swipe.wasOpen)dismissMobileSidebar();
+    else _openMobileSidebarFromGesture();
+  }
+  _clearPwaSidebarDragPaint(swipe);
+}
+function _onPwaSidebarSwipeCancel(e){
+  if(_isTouchPointerEvent(e))return;
+  if(e.pointerId!==undefined&&e.pointerId!==_pwaSidebarSwipe?.pointerId)return;
+  _cancelPwaSidebarDrag();
+}
 
 function _installPwaSidebarSwipeGesture(){
   // #4660 review (Codex CORE): the #pwaSidebarEdgeGuard element is now
@@ -891,12 +1040,14 @@ function _installPwaSidebarSwipeGesture(){
   // dedicated guard-element listener is needed.
   window.addEventListener('touchstart', _onPwaSidebarSwipeStart, {capture:true,passive:true});
   window.addEventListener('touchmove', _onPwaSidebarSwipeMove, {capture:true,passive:false});
-  window.addEventListener('touchend', _onPwaSidebarSwipeEnd, {capture:true,passive:true});
+  window.addEventListener('touchend', _onPwaSidebarSwipeEnd, {capture:true,passive:false});
   window.addEventListener('touchcancel', _onPwaSidebarSwipeCancel, {capture:true,passive:true});
-  window.addEventListener('pointerdown', _onPwaSidebarSwipeStart, {passive:true});
-  window.addEventListener('pointermove', _onPwaSidebarSwipeMove, {passive:false});
-  window.addEventListener('pointerup', _onPwaSidebarSwipeEnd, {passive:true});
-  window.addEventListener('pointercancel', _onPwaSidebarSwipeCancel, {passive:true});
+  window.addEventListener('pointerdown', _onPwaSidebarSwipeStart, {capture:true,passive:true});
+  window.addEventListener('pointermove', _onPwaSidebarSwipeMove, {capture:true,passive:false});
+  window.addEventListener('pointerup', _onPwaSidebarSwipeEnd, {capture:true,passive:false});
+  window.addEventListener('pointercancel', _onPwaSidebarSwipeCancel, {capture:true,passive:true});
+  window.addEventListener('resize', _cancelPwaSidebarDrag);
+  window.addEventListener('blur', _cancelPwaSidebarDrag);
 }
 _installPwaSidebarSwipeGesture();
 

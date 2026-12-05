@@ -25,7 +25,7 @@ def _drive_edge_swipes() -> dict:
     if node is None:
         pytest.skip("node not on PATH")
     start = BOOT.index("const _PWA_SIDEBAR_SWIPE_EDGE")
-    source = BOOT[start : BOOT.index("function _onPwaSidebarSwipeEnd", start)]
+    source = BOOT[start : BOOT.index("function _installPwaSidebarSwipeGesture", start)]
     script = r"""
 function _isDesktopWidth(){ return false; }
 function _setPanelInert(){}
@@ -37,7 +37,7 @@ function classList(){
     remove(name){ names.delete(name); },
   };
 }
-const sidebar = { classList: classList() };
+const sidebar = { classList: classList(), style: {setProperty(){}, removeProperty(){}}, getBoundingClientRect(){return {width:335};} };
 const rects = {
   composerWrap: { left: 0, right: 390, top: 800, bottom: 844 },
   msg: { left: 0, right: 0, top: 0, bottom: 0 },
@@ -45,6 +45,7 @@ const rects = {
 function makeEl(id){
   return { id, getBoundingClientRect(){ return rects[id]; } };
 }
+const $ = id => byId[id] || null;
 const byId = { composerWrap: makeEl('composerWrap'), msg: makeEl('msg') };
 globalThis.document = {
   getElementById(id){ return byId[id] || null; },
@@ -80,10 +81,11 @@ for (const [id, y, vv, onComposer] of cases) {
   const target = { closest(){ return null; } };
   _onPwaSidebarSwipeStart({ touches: [{ clientX: 10, clientY: y }], target });
   _onPwaSidebarSwipeMove({
-    touches: [{ clientX: 90, clientY: y }],
+    touches: [{ clientX: 210, clientY: y }],
     cancelable: true,
-    preventDefault(){},
+    preventDefault(){}, stopPropagation(){},
   });
+  _onPwaSidebarSwipeEnd({cancelable:true, preventDefault(){}, stopPropagation(){}});
   out[id] = sidebar.classList.contains('mobile-open');
 }
 console.log(JSON.stringify(out));

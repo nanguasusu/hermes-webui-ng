@@ -1,5 +1,25 @@
 # Hermes Web UI: Browser Testing Plan
 
+## Mobile sidebar Back navigation
+
+Run `./scripts/test.sh tests/test_mobile_sidebar_back.py -q` with Playwright and
+its Chromium browser available. The tests use an isolated browser document and
+production drawer/history handlers, without an Agent or live WebUI server.
+They cover Back/Forward, explicit close, rapid reopen, session-selection races,
+desktop isolation, draft retention, and avoiding session reload during a turn.
+On Android, also check the installed PWA: open the sidebar from a conversation,
+use the system edge-back gesture, and confirm only the drawer closes. Repeat
+while streaming and with a draft. OS gesture recognition/animation requires
+this device check; desktop browser traversal is not proof of it.
+
+Run `./scripts/test.sh tests/test_mobile_sidebar_drag.py -q` for finger-follow
+and settlement coverage with production CSS. On Android, also drag the drawer
+partway in both directions, release below/above the threshold, flick, cancel,
+scroll the chat/list vertically, and long-press a conversation for its actions.
+Confirm a drawer drag never archives/deletes a conversation and Back still
+closes it. Use a start point away from the OS-reserved screen edge when checking
+the app's drag; system edge-back recognition remains controlled by Android.
+
 ## Desktop session sidebar compatibility (#7415)
 
 Run `./scripts/test.sh -q tests/test_desktop_session_sidebar_visibility.py`.

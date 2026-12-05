@@ -263,6 +263,20 @@ For UI changes, verify the relevant states:
 Controls should remain usable at touch sizes, and mobile navigation should not
 steal chat height unnecessarily.
 
+At phone widths (up to 640px), opening the left sidebar adds one same-document
+history entry without changing the URL. Browser/PWA Back closes that drawer and
+keeps the current conversation, composer draft, and live stream in place.
+Explicit dismissal removes the temporary entry; session navigation waits for
+that traversal to finish. Desktop sidebar toggles do not add history entries.
+
+On phones, drag right from the chat background to reveal the sidebar, or left
+from the open sidebar/backdrop to dismiss it. The drawer and scrim follow the
+finger; release commits after 40% of its width or a quick directional flick,
+otherwise it returns to its starting position. Cancelled gestures leave no
+history entry. Vertical scrolling, the composer, controls, and horizontal code
+or table scrolling keep their gestures. Phone conversation actions use the
+long-press menu; row swipe-to-archive/delete is disabled in this band.
+
 ### Keyboard and assistive-tech behavior on closed mobile panels
 
 On the compact off-canvas bands, the closed sidebar and workspace drawer stay

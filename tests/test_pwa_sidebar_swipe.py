@@ -16,7 +16,7 @@ def test_pwa_edge_swipe_gesture_is_registered_for_mobile_sidebar():
     assert "_onPwaSidebarEdgeGuardStart" not in BOOT_JS
     assert "window.addEventListener('touchstart', _onPwaSidebarSwipeStart, {capture:true,passive:true})" in BOOT_JS
     assert "window.addEventListener('touchmove', _onPwaSidebarSwipeMove, {capture:true,passive:false})" in BOOT_JS
-    assert "window.addEventListener('touchend', _onPwaSidebarSwipeEnd, {capture:true,passive:true})" in BOOT_JS
+    assert "window.addEventListener('touchend', _onPwaSidebarSwipeEnd, {capture:true,passive:false})" in BOOT_JS
     assert "window.addEventListener('touchcancel', _onPwaSidebarSwipeCancel, {capture:true,passive:true})" in BOOT_JS
     assert "window.addEventListener('pointerdown', _onPwaSidebarSwipeStart" in BOOT_JS
     assert "window.addEventListener('pointermove', _onPwaSidebarSwipeMove" in BOOT_JS
@@ -26,21 +26,15 @@ def test_pwa_edge_swipe_gesture_is_registered_for_mobile_sidebar():
     assert "if(_isTouchPointerEvent(e))return" in BOOT_JS
 
 
-def test_pwa_sidebar_swipe_is_edge_gated_standalone_and_horizontal():
-    assert "_isPwaStandalone()" in BOOT_JS
-    assert "_PWA_SIDEBAR_SWIPE_EDGE" in BOOT_JS
+def test_pwa_sidebar_swipe_uses_direction_claim_and_release_settlement():
     assert "_PWA_SIDEBAR_SWIPE_CLAIM" in BOOT_JS
-    assert "_PWA_SIDEBAR_SWIPE_TRIGGER" in BOOT_JS
-    assert "_PWA_SIDEBAR_SWIPE_MAX_VERTICAL" in BOOT_JS
-    assert "clientX>_PWA_SIDEBAR_SWIPE_EDGE" in BOOT_JS.replace(" ", "")
-    assert "dx>=_PWA_SIDEBAR_SWIPE_CLAIM" in BOOT_JS.replace(" ", "")
-    assert "e.preventDefault()" in BOOT_JS[BOOT_JS.find("function _onPwaSidebarSwipeMove"):BOOT_JS.find("function _onPwaSidebarSwipeEnd")]
-    assert "dx>=_PWA_SIDEBAR_SWIPE_TRIGGER" in BOOT_JS.replace(" ", "")
-    assert "Math.abs(dy)<=_PWA_SIDEBAR_SWIPE_MAX_VERTICAL" in BOOT_JS.replace(" ", "")
-    assert "dx>Math.abs(dy)*1.5" in BOOT_JS.replace(" ", "")
-
-    assert "input,textarea,select,button,a,[contenteditable=\"true\"],.topbar-chips,.composer-left,.sidebar,.rightpanel" in BOOT_JS
-    assert ".messages" not in BOOT_JS[BOOT_JS.find("function _isInteractiveSwipeTarget"):BOOT_JS.find("function _openMobileSidebarFromGesture")]
+    move = BOOT_JS[BOOT_JS.index("function _onPwaSidebarSwipeMove"):BOOT_JS.index("function _onPwaSidebarSwipeEnd")]
+    assert "e.preventDefault()" in move
+    assert "--sidebar-drag-x" in move
+    assert "_openMobileSidebarFromGesture();" not in move
+    end = BOOT_JS[BOOT_JS.index("function _onPwaSidebarSwipeEnd"):BOOT_JS.index("function _onPwaSidebarSwipeCancel")]
+    assert "_openMobileSidebarFromGesture();" in end
+    assert "dismissMobileSidebar();" in end
 
 
 def test_pwa_sidebar_edge_guard_is_non_interactive_and_swipe_uses_window_capture():
