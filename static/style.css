@@ -3463,6 +3463,8 @@
        matching class-level specificity (later in the sheet wins) so the panel
        still reads as floating over the dimmed chat. */
     :root .sidebar.mobile-open{box-shadow:10px 0 30px rgba(0,0,0,.28)!important;}
+    .sidebar.mobile-dragging{transform:translateX(var(--sidebar-drag-x));
+      visibility:visible;pointer-events:auto;transition:none;}
     .sidebar .resize-handle{display:none;}
     /* Hamburger button (in app titlebar on mobile) */
     .app-titlebar{height:52px;justify-content:space-between;}
@@ -3496,6 +3498,8 @@
       z-index:199;-webkit-tap-highlight-color:transparent;
       opacity:0;pointer-events:none;transition:opacity .25s ease;}
     body:has(.sidebar.mobile-open) .mobile-overlay{opacity:1;pointer-events:auto;}
+    body .mobile-overlay.mobile-dragging{opacity:var(--sidebar-drag-progress,0);
+      pointer-events:auto;transition:none;}
     /* Keep edge guard aligned with the mobile titlebar's effective 52px height.
        If this rule or app-titlebar sizing changes, update both together to
        avoid accidental sidebar swipe collisions. */

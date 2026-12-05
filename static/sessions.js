@@ -6167,6 +6167,7 @@ function _setActiveSessionUrl(sid){
     next=_markSessionUrlExact(next);
   }
   if(next && next!==(window.location.pathname+window.location.search+window.location.hash)){
+    if(typeof _deferMobileSidebarSessionUrl==='function'&&_deferMobileSidebarSessionUrl(sid))return;
     let consumeLaunchAction=false;
     try{
       const current=new URL(window.location.href);
@@ -12216,6 +12217,9 @@ function renderSessionListFromCache(){
       },SESSION_LONG_PRESS_DELAY_MS);
     };
     const _isSessionSwipeTarget=()=>{
+      // Phone horizontal drags belong to the drawer. Conversation actions stay
+      // available through long-press, without a drag accidentally deleting one.
+      if(typeof _isPhoneWidthViewport==='function'&&_isPhoneWidthViewport())return false;
       return _gesturePointerType!=='mouse'&&!readOnly&&!_renamingSid&&!_sessionSelectMode;
     };
     const _isSessionActionTarget=(target)=>{
@@ -12572,6 +12576,10 @@ function renderSessionListFromCache(){
       if(_updateSessionGesture(touch.clientX,touch.clientY)) e.preventDefault();
     },{passive:false});
     el.addEventListener('touchcancel',_clearPointerDragState,{passive:true});
+    el.addEventListener('hermes:sidebar-drag',()=>{
+      clearTimeout(_tapTimer);_tapTimer=null;_lastTapTime=0;
+      _clearPointerDragState();
+    });
     el.addEventListener('touchend',(e)=>{
       const touch=e.changedTouches&&e.changedTouches[0];
       if(!touch) return;
@@ -12644,7 +12652,10 @@ if(typeof window!=='undefined'){
     void _handleShowAllProfilesStorageEvent(e);
     void _handleUnreadStorageEvent(e);
   });
-  window.addEventListener('popstate', () => {
+  window.addEventListener('popstate', (event) => {
+    // Resolve the temporary phone drawer layer before interpreting a session
+    // route. Its Back traversal must not reload or detach a live conversation.
+    if(typeof _onMobileSidebarPopState==='function'&&_onMobileSidebarPopState(event))return;
     const sid=(typeof _sessionIdFromLocation==='function')?_sessionIdFromLocation():null;
     if(!sid || (S.session && S.session.session_id===sid)) return;
     // Refuse to switch sessions mid-stream — same UX guard the storage-event
