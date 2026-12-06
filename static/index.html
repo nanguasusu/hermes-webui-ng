@@ -243,7 +243,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="3" y="7" width="18" height="10" rx="2"/><line x1="7" y1="11" x2="7" y2="13"/><line x1="11" y1="11" x2="11" y2="13"/><line x1="15" y1="11" x2="15" y2="13"/></svg>
       </span>
       <span class="server-metric-main">
-        <span class="server-metric-top"><span>内存</span><span class="server-metric-val" id="serverMemVal">—</span></span>
+        <span class="server-metric-top"><span>内存</span><span class="server-metric-percent" id="serverMemPct">—</span><span class="server-metric-val" id="serverMemVal">—</span></span>
         <span class="server-bar"><i id="serverMemBar"></i></span>
       </span>
     </div>
@@ -253,7 +253,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>
       </span>
       <span class="server-metric-main">
-        <span class="server-metric-top"><span>磁盘</span><span class="server-metric-val" id="serverDiskVal">—</span></span>
+        <span class="server-metric-top"><span>磁盘</span><span class="server-metric-percent" id="serverDiskPct">—</span><span class="server-metric-val" id="serverDiskVal">—</span></span>
         <span class="server-bar"><i id="serverDiskBar"></i></span>
       </span>
     </div>
@@ -286,6 +286,7 @@
     <button type="button" class="server-more-btn" id="serverMoreBtn">更多详情<span aria-hidden="true">›</span></button>
   </div>
   <div class="server-more" id="serverMore" hidden>
+    <div class="server-more-row server-more-row--cpu"><span>处理器</span><b id="serverMoreCpu">—</b></div>
     <div class="server-more-row"><span>主机</span><b id="serverMoreHost">—</b></div>
     <div class="server-more-row"><span>系统</span><b id="serverMoreOs">—</b></div>
     <div class="server-more-row"><span>核心</span><b id="serverMoreCores">—</b></div>

@@ -5,6 +5,62 @@ import os
 from gateway.session_context import get_session_env
 from tools.registry import tool_error, tool_result
 
+def _native_vision_result(screenshot_path, question, annotate, result, lp_fallback_warning):
+    """Native multimodal tool-result envelope (adapted to the post-68500d9ff9 core API).
+
+    The old tools/browser_tool_vision module was deleted upstream; rebuild the same
+    envelope from the surviving helpers in tools.vision_tools.
+    """
+    from tools.vision_tools import (
+        _EMBED_MAX_DIMENSION,
+        _build_native_vision_tool_result,
+        _resize_image_for_vision,
+    )
+    from tools.vision_tools_history_budget import resolve_embed_target_bytes
+
+    data_url = _resize_image_for_vision(
+        screenshot_path, mime_type="image/png",
+        max_base64_bytes=resolve_embed_target_bytes(),
+        max_dimension=_EMBED_MAX_DIMENSION, force_jpeg=True,
+    )
+    native = _build_native_vision_tool_result(
+        image_url=str(screenshot_path), question=question,
+        image_data_url=data_url, image_size_bytes=screenshot_path.stat().st_size,
+    )
+    meta = native.setdefault("meta", {})
+    meta["screenshot_path"] = str(screenshot_path)
+    if lp_fallback_warning:
+        meta["fallback_warning"] = lp_fallback_warning
+    if annotate and result.get("data", {}).get("annotations"):
+        meta["annotations"] = result["data"]["annotations"]
+    native["text_summary"] = f"{native.get('text_summary', '')} Screenshot path: {screenshot_path}".strip()
+    return native
+
+
+def _analyze_screenshot_with_aux_llm(screenshot_path, question):
+    """One-shot aux vision-LLM analysis (secret-redacted). call_llm(task="vision")
+    routes to the configured vision model, replacing the removed _get_vision_model."""
+    import base64
+    vision_prompt = (
+        "You are analyzing a screenshot of a page rendered in the Hermes WebUI.\n\n"
+        f"User's question: {question}\n\n"
+        "Provide a detailed and helpful answer based on what you see in the screenshot. "
+        "If there are layout, contrast, or rendering problems, describe them precisely. "
+        "Focus on answering the user's specific question."
+    )
+    data_url = "data:image/png;base64," + base64.b64encode(screenshot_path.read_bytes()).decode("ascii")
+    from agent.auxiliary_client import call_llm
+    response = call_llm(
+        task="vision", temperature=0.1, timeout=120.0,
+        messages=[{"role": "user", "content": [
+            {"type": "text", "text": vision_prompt},
+            {"type": "image_url", "image_url": {"url": data_url}},
+        ]}],
+    )
+    from agent.redact import redact_sensitive_text
+    return redact_sensitive_text((response.choices[0].message.content or "").strip())
+
+
 _NAME = "preview_ui"
 _DESCRIPTION = (
     "In WebUI, publish an HTML file and its named resources as an immutable preview, "
@@ -69,7 +125,6 @@ def handle(args, **_):
         return tool_result(result)
 
     from agent.redact import redact_sensitive_text
-    from tools.browser_tool_vision import _analyze_screenshot_with_aux_llm, _native_vision_result
     from tools.vision_tools import _should_use_native_vision_fast_path
 
     try:
