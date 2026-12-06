@@ -46,6 +46,12 @@
     var w = pop.offsetWidth || 320;
     var left = Math.min(window.innerWidth - w - 12, Math.max(12, r.right - w));
     var top = r.bottom + 8;
+    // The keyboard can shrink/pan the visible viewport without a window resize.
+    var viewport = window.visualViewport;
+    var visibleTop = viewport ? viewport.offsetTop : 0;
+    var visibleBottom = visibleTop + (viewport ? viewport.height : window.innerHeight);
+    top = Math.max(visibleTop + 8, Math.min(top, visibleBottom - 128));
+    pop.style.maxHeight = Math.max(0, visibleBottom - top - 8) + 'px';
     pop.style.top = Math.round(top) + 'px';
     pop.style.left = Math.round(left) + 'px';
   }
@@ -71,12 +77,14 @@
     setBar($('serverCpuBar'), cpu);
 
     var mem = data.mem || {};
+    if ($('serverMemPct')) $('serverMemPct').textContent = Math.round(Number(mem.percent) || 0) + '%';
     if ($('serverMemVal')) {
       $('serverMemVal').textContent = fmtGB(mem.used_gb) + ' / ' + fmtGB(mem.total_gb) + ' GB';
     }
     setBar($('serverMemBar'), mem.percent);
 
     var disk = data.disk || {};
+    if ($('serverDiskPct')) $('serverDiskPct').textContent = Math.round(Number(disk.percent) || 0) + '%';
     if ($('serverDiskVal')) {
       $('serverDiskVal').textContent = fmtGB(disk.used_gb) + ' / ' + fmtGB(disk.total_gb) + ' GB';
     }
@@ -97,6 +105,7 @@
     if (vncBtn) vncBtn.classList.toggle('is-disabled', !vnc.ready);
 
     if ($('serverMoreHost')) $('serverMoreHost').textContent = host.hostname || '—';
+    if ($('serverMoreCpu')) $('serverMoreCpu').textContent = host.cpu_model || '—';
     if ($('serverMoreOs')) $('serverMoreOs').textContent = host.os || '—';
     if ($('serverMoreCores')) {
       $('serverMoreCores').textContent = host.cores ? host.cores + ' vCPU' : '—';
@@ -162,6 +171,16 @@
     if (!btn || !pop) return;
 
     homeParent = btn.parentElement;
+    // A fragment survives the authenticated 302 without changing its password
+    // handling. The noVNC host routes this explicit mobile entry to its compact
+    // viewer; desktop keeps the standard noVNC UI.
+    var vncEntry = $('serverVncBtn');
+    var vncBaseHref = vncEntry ? vncEntry.getAttribute('href').split('#')[0] : '';
+    function syncVncEntry() {
+      if (vncEntry) vncEntry.setAttribute('href', vncBaseHref + (window.matchMedia('(max-width:640px)').matches ? '#hermes-mobile' : ''));
+    }
+    syncVncEntry();
+    window.addEventListener('resize', syncVncEntry);
     ensureEntry();
     setTimeout(ensureEntry, 350);
     setTimeout(ensureEntry, 1500);
@@ -188,6 +207,10 @@
 
     window.addEventListener('resize', function () { ensureEntry(); positionPopover(); });
     window.addEventListener('scroll', positionPopover, true);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', positionPopover);
+      window.visualViewport.addEventListener('scroll', positionPopover);
+    }
 
     var moreBtn = $('serverMoreBtn');
     var more = $('serverMore');

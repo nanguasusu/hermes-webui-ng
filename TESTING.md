@@ -2677,3 +2677,22 @@ An Agent fix that makes the test pass produces strict XPASS, requiring removal
 of the xfail and revalidation of genuine legacy resets across later parent
 reopens. A timestamp-only WebUI workaround cannot recover provenance after the
 Agent has written the marker and cleared the parent's end fields.
+
+## Server status disclosure on mobile
+
+Run `./scripts/test.sh tests/test_server_panel_pointer.py -q` with Playwright
+Chromium installed (`PLAYWRIGHT_CHANNEL=chrome` uses installed Google Chrome).
+The isolated browser fixture uses production markup, CSS and panel JavaScript
+with synthetic metrics. It covers touch at phone/tablet widths and desktop
+pointer input in focus and classic layouts, plus toggle, details, Escape and
+outside-click dismissal. On a phone, also tap the top-right server button with
+the keyboard open and closed; confirm the status panel opens and dismisses.
+Phone layouts use a compact three-column resource summary; CPU hardware
+information is under More details. Tests also cover 320px-wide and short
+viewports, resource percentages, card bounds and expanding details. The card
+scrolls within the available visual viewport as the keyboard opens or closes;
+short browser viewport tests do not certify native keyboard behavior.
+
+The optional mobile noVNC entry and its separate-host deployment are documented
+in `scripts/novnc-mobile/README.md`. Mobile server links carry an explicit
+`#hermes-mobile` fragment; desktop links retain the original destination.
