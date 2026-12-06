@@ -593,3 +593,15 @@ def test_marked_torn_empty_active_still_preserves_and_unmarked_nonempty_may_save
     _session(sid_nonempty, _messages(2, word="kept")).save(skip_index=True)
     data = _reload(path_nonempty)
     assert [m["content"] for m in data["messages"]] == ["kept 0", "kept 1"]
+
+
+def test_session_load_accepts_crlf_json_and_preserves_escaped_line_breaks(session_dir):
+    from api.models import Session
+
+    sid = "s_8798_crlf"
+    messages = [{"role": "user", "content": "第一行\r\n第二行 ✓"}]
+    data = {"session_id": sid, "title": "CRLF", "messages": messages}
+    raw = json.dumps(data, ensure_ascii=False, indent=2).replace("\n", "\r\n")
+    (session_dir / f"{sid}.json").write_bytes(raw.encode("utf-8"))
+
+    assert Session.load(sid).messages == messages

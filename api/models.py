@@ -2612,7 +2612,9 @@ class Session:
         # during the parse (TOCTOU guard against an atomic replace mid-read).
         _read_marker = _sidecar_change_marker(sid)
         _pre_read_sig = _read_marker[1]
-        data = json.loads(p.read_text(encoding='utf-8'))
+        # JSON handles CR/LF whitespace itself. Read bytes to skip the text
+        # stream's universal-newline scan across large transcripts.
+        data = json.loads(p.read_bytes().decode('utf-8'))
         # #8830: exp-v0.52.621..630 left a shared legacy sidecar's share fields
         # after ``messages``, where the metadata prefix reader never sees them.
         # Only note it here: a load runs before (or without) any ownership

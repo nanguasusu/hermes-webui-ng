@@ -438,25 +438,25 @@ def test_load_takes_its_marker_before_reading(store, monkeypatch, stat_blind):
     newer = _newer_session(path)
     if stat_blind:
         monkeypatch.setattr(models, "_sidecar_stat_signature", lambda _path: (1, 1, 1))
-    real_read_text = pathlib.Path.read_text
+    real_read_bytes = pathlib.Path.read_bytes
     fired = []
 
     def _read_then_write(self, *args, **kwargs):
-        text = real_read_text(self, *args, **kwargs)
+        data = real_read_bytes(self, *args, **kwargs)
         if self.name == f"{SID}.json" and not fired and threading.current_thread().name == "load-under-test":
             fired.append(True)
             worker = threading.Thread(target=lambda: newer.save(touch_updated_at=False))
             worker.start()
             worker.join(10)
-        return text
+        return data
 
-    monkeypatch.setattr(pathlib.Path, "read_text", _read_then_write)
+    monkeypatch.setattr(pathlib.Path, "read_bytes", _read_then_write)
     loaded = {}
     reader = threading.Thread(target=lambda: loaded.setdefault("s", models.Session.load(SID)), name="load-under-test")
     reader.start()
     reader.join(20)
     assert fired and len(loaded["s"].messages) == 2
-    on_disk = json.loads(real_read_text(path, encoding="utf-8"))
+    on_disk = json.loads(real_read_bytes(path))
     assert any(m.get("content") == "newer turn" for m in on_disk["messages"])
 
 
