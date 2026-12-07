@@ -28,7 +28,7 @@ def test_server_panel_pointer_disclosure(width, height, layout):
             "online": True, "host": {"name": "Test host", "cpu_model": "AMD EPYC 9754 128-Core Processor"},
             "mem": {"used_gb": 1.4, "total_gb": 3.6, "percent": 39},
             "disk": {"used_gb": 21.4, "total_gb": 58.4, "percent": 37},
-            "vnc": {"ready": True}}))
+            "vnc": {"ready": True, "port": 16083}}))
         page.goto("https://hermes.test/")
         page.set_content(f'<html data-chat-layout="{layout}"><body>{chrome}'
                          '<main class="main" id="mainChat"></main></body></html>')
@@ -61,8 +61,9 @@ def test_server_panel_pointer_disclosure(width, height, layout):
         page.locator("#serverMoreBtn").click()
         pw.expect(page.locator("#serverMore")).to_be_visible()
         pw.expect(page.locator("#serverMoreCpu")).to_have_text("AMD EPYC 9754 128-Core Processor")
+        pw.expect(page.locator("#serverMoreVncPorts")).to_have_text("16083 ✓")
         assert popover.evaluate("el=>el.getBoundingClientRect().bottom <= innerHeight")
-        pw.expect(page.locator("#serverVncBtn")).to_have_attribute("href", "/api/server-panel/vnc" + ("#hermes-mobile" if width <= 640 else ""))
+        pw.expect(page.locator("#serverVncBtn")).to_have_count(0)
         page.keyboard.press("Escape")
         pw.expect(popover).to_be_hidden()
         button.click()

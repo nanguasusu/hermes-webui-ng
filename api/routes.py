@@ -18722,18 +18722,6 @@ def handle_get(handler, parsed) -> bool:
         j(handler, build_server_panel_payload())
         return True
 
-    if parsed.path == "/api/server-panel/vnc":
-        # 302 straight to noVNC with the password folded in, so the popover's
-        # "enter noVNC" button needs no manual typing. The password stays out
-        # of the JSON payload above on purpose.
-        from api.server_panel import vnc_redirect_url
-
-        handler.send_response(302)
-        handler.send_header("Location", vnc_redirect_url() or "/")
-        handler.send_header("Content-Length", "0")
-        handler.end_headers()
-        return True
-
     if parsed.path == "/api/models":
         # Profile-scoping for non-default profiles (#3957) is handled INSIDE
         # get_available_models() — it binds the active profile's env + TLS on

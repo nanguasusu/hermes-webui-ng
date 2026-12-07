@@ -1,20 +1,14 @@
-"""Server status panel for the WebUI titlebar.
-
-Exposes a tiny, safe payload for the titlebar "server" popover: host identity,
-CPU/RAM/disk usage, noVNC readiness, and a redirect endpoint that opens the
-remote desktop without retyping the VNC password.
-
-Deliberately small: no process lists, no command lines, no env vars. The VNC
-password is never serialized into JSON — the browser hits
-``/api/server-panel/vnc`` and gets a 302 to the full noVNC URL instead.
-"""
+"""Host metrics and Selkies readiness for the WebUI server panel."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
+import threading
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -24,15 +18,25 @@ _PROC_MEMINFO = Path("/proc/meminfo")
 _PROC_CPUINFO = Path("/proc/cpuinfo")
 _PROC_UPTIME = Path("/proc/uptime")
 _OS_RELEASE = Path("/etc/os-release")
-_VNC_PASS_FILE = Path(os.environ.get("HERMES_VNC_PASS_FILE", "/root/.vnc/pass.txt"))
-
-_VNC_PUBLIC = os.environ.get(
-    "HERMES_VNC_PUBLIC", "https://vnc.nnann.cc/vnc.html"
-)
+_DESKTOP_PORT = int(os.environ.get("HERMES_SELKIES_PORT", "16083"))
 _SERVER_LABEL = os.environ.get("HERMES_SERVER_LABEL", "首尔 VPS")
 
 _CACHE_TTL = 4.0
 _cache: dict[str, Any] = {"at": 0.0, "payload": None}
+
+# PC → 本机 的延迟直接取 Komari 探针：家里那台机每 60s 打一次 TCP。
+_KOMARI_RPC_URL = os.environ.get("HERMES_KOMARI_RPC_URL", "http://127.0.0.1:25774/api/rpc2")
+_PROBE_TASK_MATCH = os.environ.get("HERMES_PROBE_TASK_MATCH", "首尔")
+_PROBE_TTL = 30.0
+_probe_cache: dict[str, Any] = {"at": 0.0, "payload": None}
+_probe_lock = threading.Lock()
+
+_cpu_prev: tuple[int, int] | None = None
+_cpu_prev_at = 0.0
+_cpu_last_value = 0.0
+_cpu_lock = threading.Lock()
+_CPU_MIN_INTERVAL = 1.0
+
 
 
 def _cpu_ticks() -> tuple[int, int]:
@@ -49,17 +53,43 @@ def _cpu_ticks() -> tuple[int, int]:
 
 
 def cpu_percent(interval: float = 0.15) -> float:
-    try:
-        i1, t1 = _cpu_ticks()
-        time.sleep(interval)
-        i2, t2 = _cpu_ticks()
-    except (OSError, RuntimeError, ValueError):
-        return 0.0
-    delta = t2 - t1
+    """CPU busy share since the previous sample.
+
+    探针面板每 10s 刷一次，/proc/stat 的累计 ticks 做差分本来就够准，不必在
+    请求里 sleep 采样——那 150ms 会直接计进前端的请求耗时里。
+    只有进程内第一次调用（没有基线）才睡一个 interval。
+    """
+    global _cpu_prev, _cpu_prev_at, _cpu_last_value
+    with _cpu_lock:
+        prev = _cpu_prev
+        if prev is None:
+            try:
+                i1, t1 = _cpu_ticks()
+                time.sleep(interval)
+            except (OSError, RuntimeError, ValueError):
+                return 0.0
+            prev = (i1, t1)
+            # 必须落回全局基线，否则下次进来仍是 prev is None，永远只走这个分支
+            # 并直接 return 缓存值（表现为面板 CPU 恒为 0%）。
+            _cpu_prev = prev
+            # 基线时间留空，让本次调用直接算掉这 150ms 的窗口，不必等下一轮。
+            _cpu_prev_at = 0.0
+        # 两个请求挨得太近时差分窗口内样本太少，抖动被放大；
+        # 直接沿用上一次的窗口结果，等下一个 10s 周期再更新。
+        if _cpu_prev_at and time.time() - _cpu_prev_at < _CPU_MIN_INTERVAL:
+            return _cpu_last_value
+        try:
+            i2, t2 = _cpu_ticks()
+        except (OSError, RuntimeError, ValueError):
+            return 0.0
+        _cpu_prev = (i2, t2)
+        _cpu_prev_at = time.time()
+    delta = t2 - prev[1]
     if delta <= 0:
         return 0.0
-    busy = 1.0 - (i2 - i1) / delta
-    return round(max(0.0, min(100.0, busy * 100)), 1)
+    busy = 1.0 - (i2 - prev[0]) / delta
+    _cpu_last_value = round(max(0.0, min(100.0, busy * 100)), 1)
+    return _cpu_last_value
 
 
 def memory() -> dict[str, float]:
@@ -144,24 +174,88 @@ def _port_open(port: int, host: str = "127.0.0.1", timeout: float = 0.6) -> bool
 
 
 def vnc_status() -> dict[str, Any]:
-    """noVNC is ready when websockify (6080) and x11vnc (5900) are listening."""
-    websockify = _port_open(6080)
-    x11vnc = _port_open(5900)
-    return {"ready": websockify and x11vnc, "websockify": websockify, "x11vnc": x11vnc}
+    return {"ready": _port_open(_DESKTOP_PORT), "port": _DESKTOP_PORT}
 
 
-def vnc_redirect_url() -> str | None:
-    """Full noVNC URL including the password, for a server-side 302 only."""
-    password = ""
-    try:
-        password = _VNC_PASS_FILE.read_text(encoding="utf-8").strip()
-    except OSError:
-        password = ""
-    sep = "&" if "?" in _VNC_PUBLIC else "?"
-    query = "autoconnect=true&resize=scale"
-    if password:
-        query += f"&password={password}"
-    return f"{_VNC_PUBLIC}{sep}{query}"
+def _komari_rpc(method: str, params: dict[str, Any] | None = None, timeout: float = 2.0) -> Any:
+    body = json.dumps(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        _KOMARI_RPC_URL, data=body, headers={"Content-Type": "application/json"}
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if payload.get("error"):
+        raise RuntimeError("komari_rpc_error")
+    return payload.get("result")
+
+
+def probe() -> dict[str, Any] | None:
+    """Personal-machine → this host RTT, read from the Komari probe.
+
+    只认「单客户端 + 名字命中 _PROBE_TASK_MATCH」的入向任务：那是家里那台机
+    每 60s 打过来的一次 TCP 握手，也就是主人实际体感的那条链路。
+    拿不到就回 None，前端自己回落，面板不能因为探针挂了而整块变灰。
+    """
+    now = time.time()
+    with _probe_lock:
+        cached = _probe_cache.get("payload")
+        if cached is not None and now - float(_probe_cache.get("at") or 0.0) < _PROBE_TTL:
+            return cached
+        try:
+            tasks = _komari_rpc("public:getPublicPingTasks") or []
+            stats = (_komari_rpc("public:getPingMetricStats", {"hours": 1}) or {}).get("stats") or []
+        except (OSError, ValueError, RuntimeError):
+            _probe_cache.update({"at": now, "payload": None})
+            return None
+
+        candidates = [
+            task
+            for task in tasks
+            if _PROBE_TASK_MATCH in str(task.get("name") or "") and (task.get("clients") or [])
+        ]
+        # 单客户端的优先（PC 打本机），多客户端的是四网任务。
+        candidates.sort(key=lambda task: (len(task.get("clients") or []), int(task.get("id") or 0)))
+
+        result: dict[str, Any] | None = None
+        for task in candidates:
+            task_id = str(task.get("id"))
+            clients = {str(c) for c in (task.get("clients") or [])}
+            for entry in stats:
+                if str(entry.get("task_id")) != task_id:
+                    continue
+                entity = str(entry.get("entity_id") or "")
+                if entity and entity not in clients:
+                    continue
+                latest = entry.get("latest")
+                if latest is None:
+                    continue
+                result = {
+                    "latency_ms": round(float(latest), 1),
+                    "avg_ms": round(float(entry.get("avg") or latest), 1),
+                    "loss": round(float(entry.get("loss") or 0.0), 2),
+                    "task": task.get("name"),
+                    "entity_id": entity,
+                    "samples": int(entry.get("total") or 0),
+                    "window_hours": 1,
+                }
+                break
+            if result:
+                break
+
+        if result:
+            try:
+                nodes = _komari_rpc("common:getNodes") or {}
+                node = nodes.get(result["entity_id"]) or {}
+                if node.get("name"):
+                    result["source"] = node["name"]
+            except (OSError, ValueError, RuntimeError, AttributeError):
+                pass
+
+        _probe_cache.update({"at": now, "payload": result})
+        return result
+
 
 
 def build_server_panel_payload(ttl: float = _CACHE_TTL) -> dict[str, Any]:
@@ -176,6 +270,7 @@ def build_server_panel_payload(ttl: float = _CACHE_TTL) -> dict[str, Any]:
         "mem": memory(),
         "disk": disk(),
         "vnc": vnc_status(),
+        "probe": probe(),
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }
     _cache["payload"] = payload

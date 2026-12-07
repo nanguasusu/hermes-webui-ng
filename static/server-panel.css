@@ -80,15 +80,6 @@
 .server-bar i.is-warn{background:linear-gradient(90deg,#E5C186,#D19A4E);}
 .server-bar i.is-hot{background:linear-gradient(90deg,#D9988E,#BF6A5E);}
 
-.server-vnc-btn{
-  display:flex;align-items:center;justify-content:center;gap:7px;
-  width:100%;height:38px;border-radius:10px;
-  background:var(--blue);color:#fff;font-size:13px;font-weight:600;
-  text-decoration:none;transition:filter .15s,opacity .15s;
-}
-.server-vnc-btn:hover{filter:brightness(1.08);}
-.server-vnc-btn.is-disabled{opacity:.5;pointer-events:none;}
-
 .server-pop-foot{display:flex;justify-content:center;margin-top:10px;}
 .server-more-btn{
   display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border:none;

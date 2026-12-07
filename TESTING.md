@@ -2693,6 +2693,24 @@ viewports, resource percentages, card bounds and expanding details. The card
 scrolls within the available visual viewport as the keyboard opens or closes;
 short browser viewport tests do not certify native keyboard behavior.
 
-The optional mobile noVNC entry and its separate-host deployment are documented
-in `scripts/novnc-mobile/README.md`. Mobile server links carry an explicit
-`#hermes-mobile` fragment; desktop links retain the original destination.
+### Embedded browser panel
+
+This deployment mounts Selkies at the same-origin `/browser-view/` path with
+an HTTP/WebSocket proxy that checks the Hermes session. On desktop, open the
+browser from the titlebar, drag the divider, and enter and exit fullscreen.
+At phone width, opening the browser should fill the viewport with visible
+collapse and close controls. Collapse the panel and reopen it from the titlebar
+to confirm the same iframe and connection survive. Check the slide in both
+directions and repeat with reduced motion enabled. Switch the app theme and
+check that the area around the video follows it. Closing removes the viewer
+iframe and leaves the chat and its draft in place. Test real video decoding and rejected unauthenticated requests
+against a configured proxy, in addition to the isolated layout test.
+
+Verify that opening the panel defaults to a crop of the active Chrome window,
+including when it is floating away from the top-left corner of the desktop.
+With the Chrome mode controller configured, use **手机版** in the browser
+toolbar to switch the selected Chrome tab between mobile and desktop. Verify
+the window fits the panel, the viewport and touch capability change without
+navigation, and taps reach the correct desktop coordinates. Switching back
+should restore the original window bounds and desktop user agent. Also verify
+that unauthorized or cross-origin control is rejected.

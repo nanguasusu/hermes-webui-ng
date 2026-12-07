@@ -1,4 +1,4 @@
-/* Titlebar "server" popover: host metrics + one-click noVNC.
+/* Titlebar "server" popover: host metrics and Selkies readiness.
    Lives outside boot.js so a bad edit here can't brick the app shell. */
 (function () {
   'use strict';
@@ -90,8 +90,25 @@
     }
     setBar($('serverDiskBar'), disk.percent);
 
+    // 探针那条「我的电脑 → 本机」的 TCP RTT 才是主人真实体感的延迟；
+    // 浏览器这次请求的往返 (latency) 只作对照放进 title。
+    var probe = data.probe || null;
     if ($('serverNetVal')) {
-      $('serverNetVal').textContent = latency != null ? '延迟 ' + latency + ' ms' : '—';
+      var netEl = $('serverNetVal');
+      if (probe && probe.latency_ms != null) {
+        netEl.textContent = probe.latency_ms + ' ms';
+        netEl.title = (probe.source ? probe.source + ' → ' : '') + (probe.task || '探针') +
+          ' · 近 1 小时均值 ' + probe.avg_ms + ' ms · 丢包 ' + probe.loss + '% · ' +
+          probe.samples + ' 个样本' + (latency != null ? '（浏览器往返 ' + latency + ' ms）' : '');
+      } else {
+        netEl.textContent = latency != null ? '延迟 ' + latency + ' ms' : '—';
+        netEl.title = '探针无数据，暂用浏览器到 WebUI 的请求往返';
+      }
+    }
+    if ($('serverMoreProbe')) {
+      $('serverMoreProbe').textContent = probe
+        ? (probe.source ? probe.source + ' → ' : '') + (probe.task || '—') + ' · ' + probe.latency_ms + ' ms'
+        : '无数据';
     }
 
     var vnc = data.vnc || {};
@@ -101,9 +118,6 @@
       vncVal.classList.toggle('is-ok', !!vnc.ready);
       vncVal.classList.toggle('is-off', !vnc.ready);
     }
-    var vncBtn = $('serverVncBtn');
-    if (vncBtn) vncBtn.classList.toggle('is-disabled', !vnc.ready);
-
     if ($('serverMoreHost')) $('serverMoreHost').textContent = host.hostname || '—';
     if ($('serverMoreCpu')) $('serverMoreCpu').textContent = host.cpu_model || '—';
     if ($('serverMoreOs')) $('serverMoreOs').textContent = host.os || '—';
@@ -118,7 +132,7 @@
     }
     if ($('serverMoreVncPorts')) {
       $('serverMoreVncPorts').textContent =
-        '6080 ' + (vnc.websockify ? '✓' : '✗') + ' · 5900 ' + (vnc.x11vnc ? '✓' : '✗');
+        vnc.port ? vnc.port + (vnc.ready ? ' ✓' : ' ✗') : '—';
     }
   }
 
@@ -171,16 +185,6 @@
     if (!btn || !pop) return;
 
     homeParent = btn.parentElement;
-    // A fragment survives the authenticated 302 without changing its password
-    // handling. The noVNC host routes this explicit mobile entry to its compact
-    // viewer; desktop keeps the standard noVNC UI.
-    var vncEntry = $('serverVncBtn');
-    var vncBaseHref = vncEntry ? vncEntry.getAttribute('href').split('#')[0] : '';
-    function syncVncEntry() {
-      if (vncEntry) vncEntry.setAttribute('href', vncBaseHref + (window.matchMedia('(max-width:640px)').matches ? '#hermes-mobile' : ''));
-    }
-    syncVncEntry();
-    window.addEventListener('resize', syncVncEntry);
     ensureEntry();
     setTimeout(ensureEntry, 350);
     setTimeout(ensureEntry, 1500);
