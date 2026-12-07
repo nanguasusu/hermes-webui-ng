@@ -1,27 +1,15 @@
 .browser-panel-launch {
   height: 30px;
-  min-width: 32px;
-  justify-content: center;
-  position: relative;
 }
 
-/* 运行状态点：绿点=Chrome 醒着，灰点=休眠（GET /browser-view/status，只读不唤醒）。 */
-.browser-panel-launch::after {
-  content: '';
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: transparent;
-  box-shadow: 0 0 0 2px var(--topbar-bg, var(--bg));
-  transition: background-color 240ms ease;
-  pointer-events: none;
+/* 状态点直接复用服务器那颗 .server-topdot（绿=Chrome 醒着），
+   数据来自 GET /browser-view/status（只读，不唤醒）。
+   休眠用灰点而不是服务器的红点：这台机器默认就是「关掉即关」，睡着是常态不是故障。 */
+.browser-panel-launch .server-topdot.is-asleep {
+  background: var(--muted);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--muted) 16%, transparent);
+  opacity: .7;
 }
-
-.browser-panel-launch[data-chrome="on"]::after { background: var(--accent); }
-.browser-panel-launch[data-chrome="off"]::after { background: var(--muted); opacity: .5; }
 
 .browser-panel-launch.browser-launch-floating {
   position: fixed;
