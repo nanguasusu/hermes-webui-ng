@@ -1,0 +1,85 @@
+# 浏览器串流（Selkies）
+
+WebUI 标题栏那颗「浏览器」按钮打开的实时画面：同一台 Xvfb 桌面上的常驻 Chrome。
+和 `browser_exec` 用的是同一个浏览器进程，所以你能看见 agent 正在点的东西。
+
+## 链路
+
+```
+你的浏览器  https://hermes.nnann.cc/browser-view/
+      │  （CF 隧道 agentdock-cloudflared，不归本目录管）
+      ▼
+nginx 反代 127.0.0.1:16084   auth_request → WebUI 8787 /api/auth/status
+      │                      + Origin 白名单
+      ▼
+Selkies 127.0.0.1:16083      h264enc / 20fps / websockets
+      ▼
+Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
+
+旁路：手机版按钮 → POST /browser-view/mobile-mode
+      → unix:/run/hermes-browser-mode/control.sock → mobile-mode.mjs → CDP 改窗口/视口/UA
+```
+
+## 端口
+
+| 端口 | 谁 | 说明 |
+|---|---|---|
+| 8787 | hermes-webui | 鉴权来源，反代每请求都会问它 |
+| 16083 | selkies-screen | 只监听 127.0.0.1，靠反代对外 |
+| 16084 | hermes-browser-proxy | 唯一对外（经隧道）的入口 |
+| 9334 | chrome-me | CDP，控制器和 browser_exec 都连它 |
+
+## 仓库 ↔ 机器 映射
+
+| 仓库 | 安装到 |
+|---|---|
+| `deploy/browser-stream/nginx.conf` | `/etc/hermes-browser-proxy/nginx.conf` |
+| `deploy/browser-stream/auth.js` | `/etc/hermes-browser-proxy/auth.js` |
+| `deploy/browser-stream/upstream-auth.py` | `/etc/hermes-browser-proxy/upstream-auth.py` |
+| `scripts/browser-mobile-mode.mjs` | `/etc/hermes-browser-proxy/mobile-mode.mjs` |
+| `deploy/browser-stream/systemd/*.service` | `/etc/systemd/system/*.service` |
+
+**控制器只有一个源**：`scripts/browser-mobile-mode.mjs`。不要在 `/etc` 里改，改仓库再 `install.sh`。
+
+## 依赖（重建机器时要先装）
+
+- `node`（控制器，≥22 有内置 WebSocket）
+- `nginx` + `libnginx-mod-http-js`（`ngx_http_js_module`）
+- `Xvfb`
+- Google Chrome（`/usr/bin/google-chrome`）
+- Selkies 发行包在 `/opt/selkies/<版本>/AppRun`
+- `/etc/selkies/hermes-password`：Selkies basic auth 口令，**秘密，不入库**。
+  缺失时 `install.sh` 直接报错；生成：`head -c 24 /dev/urandom | base64 > /etc/selkies/hermes-password && chmod 600 ...`
+
+## 维护
+
+```bash
+sudo deploy/browser-stream/install.sh   # 装/更新，幂等，只重启有变化的服务
+deploy/browser-stream/check.sh          # 仓库↔机器一致性 + 服务 + 端到端探活
+```
+
+改前端（`static/browser-panel.*`、`index.html`）不需要 `install.sh`，重启 `hermes-webui` 即可。
+
+## 硬约束（改之前先看）
+
+1. **Origin 白名单写死**在 `nginx.conf` 的 `$browser_origin`：只认 `https://hermes.nnann.cc`
+   和 `http://127.0.0.1:16083`。换域名/端口必须同步改，否则面板 403。
+2. **Selkies 只认一个显示拥有者**：同入口开两个页面会互相按掉视频流，表现是卡在
+   *Waiting for stream*。不是并发 bug，别去改 streamer。
+3. **面板 DOM 钉在 `index.html`**：`btnBrowserPanel`、`browserPanel`、`browserPanelStage`、
+   `browserPanelPlaceholder`、`browserPanelCollapse`、`browserPanelClose`、
+   `browserPanelMobileMode`、`browserPanelFullscreen`、`browserPanelResize`。
+   删掉任何一个，`static/browser-panel.js` 会静默失效。
+4. **手机版挑标签靠 visibilityState**：`/json/list` 的顺序是「最近活动」，CDP 建的后台标签会
+   排第一，所以控制器逐个问 `document.visibilityState`。窗口最小化时没有可见标签，会返回 409。
+
+## 排障顺序
+
+```bash
+systemctl status selkies-screen hermes-browser-proxy hermes-browser-mode
+journalctl -u selkies-screen -n 50          # 卡 Waiting for stream 先看这里
+journalctl -u hermes-browser-mode -n 30     # 手机版点不动看这里
+curl -s --unix-socket /run/hermes-browser-mode/control.sock http://x/mobile-mode
+```
+
+面板 401：WebUI 未登录 / 会话失效。面板 403：Origin 不在白名单（换了域名或从别的端口访问）。

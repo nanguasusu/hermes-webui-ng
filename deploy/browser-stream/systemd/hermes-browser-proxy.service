@@ -1,0 +1,18 @@
+# /etc/systemd/system/hermes-browser-proxy.service
+[Unit]
+Description=Hermes-authenticated reverse proxy for the existing Selkies screen
+After=hermes-webui.service selkies-screen.service
+
+[Service]
+Type=exec
+RuntimeDirectory=hermes-browser-proxy
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStartPre=/usr/bin/python3 /etc/hermes-browser-proxy/upstream-auth.py
+ExecStartPre=/usr/sbin/nginx -t -c /etc/hermes-browser-proxy/nginx.conf
+ExecStart=/usr/sbin/nginx -c /etc/hermes-browser-proxy/nginx.conf -g 'daemon off;'
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
