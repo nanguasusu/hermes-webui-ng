@@ -2,7 +2,26 @@
   height: 30px;
   min-width: 32px;
   justify-content: center;
+  position: relative;
 }
+
+/* 运行状态点：绿点=Chrome 醒着，灰点=休眠（GET /browser-view/status，只读不唤醒）。 */
+.browser-panel-launch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: 0 0 0 2px var(--topbar-bg, var(--bg));
+  transition: background-color 240ms ease;
+  pointer-events: none;
+}
+
+.browser-panel-launch[data-chrome="on"]::after { background: var(--accent); }
+.browser-panel-launch[data-chrome="off"]::after { background: var(--muted); opacity: .5; }
 
 .browser-panel-launch.browser-launch-floating {
   position: fixed;

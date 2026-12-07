@@ -49,6 +49,15 @@ proxy_code=$(curl -s -o /dev/null -w '%{http_code}' -m 8 http://127.0.0.1:16084/
 if [[ $proxy_code == 401 ]]; then ok "反代未登录返回 401（鉴权生效）"
 else bad "反代返回 $proxy_code（期望 401）"; fi
 
+status_code=$(curl -s -o /dev/null -w '%{http_code}' -m 8 http://127.0.0.1:16084/browser-view/status || true)
+if [[ $status_code == 401 ]]; then ok "状态端点未登录返回 401（鉴权生效）"
+elif [[ $status_code == 404 ]]; then bad "状态端点 404（nginx 里没这条 location，跑 install.sh）"
+else bad "状态端点返回 $status_code（期望 401）"; fi
+
+life_body=$(curl -s -m 5 --unix-socket /run/chrome-lifecycle/control.sock http://x/status || true)
+if [[ $life_body == *'"running"'* ]]; then ok "生命周期状态可读：$life_body"
+else bad "生命周期状态无响应：${life_body:-<空>}（面板圆点会一直是灰的）"; fi
+
 if curl -s -m 5 http://127.0.0.1:9334/json/version | grep -q webSocketDebuggerUrl; then
   ok "Chrome CDP 可达"
 else bad "Chrome CDP 不可达"; fi

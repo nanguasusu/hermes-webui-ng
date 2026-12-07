@@ -12,6 +12,7 @@
   const mobileModePath = '/browser-view/mobile-mode';
   const wakePath = '/browser-view/wake';
   const holdPath = '/browser-view/hold';
+  const statusPath = '/browser-view/status';
   const fullscreen = document.getElementById('browserPanelFullscreen');
   const resize = document.getElementById('browserPanelResize');
   const layout = document.querySelector('.layout');
@@ -91,6 +92,29 @@
   }
 
   new ResizeObserver(renderCrop).observe(stage);
+
+  // 标题栏按钮上的圆点：Chrome 醒着还是休眠。GET /status 是只读查询，
+  // 走生命周期 socket，不会把睡着的浏览器叫醒；别换成 /wake。
+  async function refreshChromeStatus() {
+    try {
+      const response = await fetch(statusPath, {cache: 'no-store'});
+      if (!response.ok) throw new Error('状态读取失败');
+      const status = await response.json();
+      const running = status.running === true;
+      launch.dataset.chrome = running ? 'on' : 'off';
+      launch.title = running
+        ? '浏览器（Chrome 已开启，打开即接上）'
+        : '浏览器（Chrome 休眠中，打开即唤醒）';
+    } catch {
+      launch.dataset.chrome = 'unknown';
+      launch.title = '浏览器';
+    }
+  }
+
+  refreshChromeStatus();
+  setInterval(() => {
+    if (!document.hidden) refreshChromeStatus();
+  }, 20000);
 
   function holdChrome() {
     fetch(holdPath, {method: 'POST', cache: 'no-store'}).catch(() => {});

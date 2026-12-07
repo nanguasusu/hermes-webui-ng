@@ -18,6 +18,8 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 
 旁路：手机版按钮 → POST /browser-view/mobile-mode
       → unix:/run/hermes-browser-mode/control.sock → mobile-mode.mjs → CDP 改窗口/视口/UA
+旁路：「浏览器」按钮上的状态点 → GET /browser-view/status
+      → unix:/run/chrome-lifecycle/control.sock → GET /status（只读，不唤醒）
 ```
 
 ## 端口
@@ -74,7 +76,11 @@ deploy/browser-stream/check.sh          # 仓库↔机器一致性 + 服务 + �
    `browserPanelPlaceholder`、`browserPanelCollapse`、`browserPanelClose`、
    `browserPanelMobileMode`、`browserPanelFullscreen`、`browserPanelResize`。
    删掉任何一个，`static/browser-panel.js` 会静默失效。
-4. **手机版挑标签靠 visibilityState**：`/json/list` 的顺序是「最近活动」，CDP 建的后台标签会
+4. **状态点只能走 `GET /browser-view/status`**：它转发到生命周期 socket 的 `GET /status`，
+   只读、不唤醒。改成 `/wake` 会让「检测浏览器开没开」本身把浏览器打开，圆点也就失去意义。
+   前端 `static/browser-panel.js` 每 20 秒轮询一次，`document.hidden` 时跳过；
+   绿点=`running:true`，灰点=休眠，无端点时点不显示。
+5. **手机版挑标签靠 visibilityState**：`/json/list` 的顺序是「最近活动」，CDP 建的后台标签会
    排第一，所以控制器逐个问 `document.visibilityState`。窗口最小化时没有可见标签，会返回 409。
 
 ## 排障顺序
