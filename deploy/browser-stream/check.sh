@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 ETC=/etc/hermes-browser-proxy
 UNIT_DIR=/etc/systemd/system
-SERVICES=(xvfb99 chrome-me selkies-screen hermes-browser-proxy hermes-browser-mode)
+SERVICES=(xvfb99 selkies-screen hermes-browser-proxy hermes-browser-mode)
 fail=0
 
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$*"; }

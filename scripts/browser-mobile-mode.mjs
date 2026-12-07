@@ -104,6 +104,15 @@ function getBrowser() {
   return browserConnection;
 }
 
+// 控制器不保留常驻 CDP 连接，否则空闲回收会把它当成"有人在用"，
+// Chrome 就永远不会休眠。手机模式生效期间（fitted）例外：恢复窗口还要用它。
+function closeBrowser() {
+  if (!browserConnection) return;
+  const opening = browserConnection;
+  browserConnection = undefined;
+  opening.then(browser => browser.socket.close()).catch(() => {});
+}
+
 async function reset(session) {
   await session.send('Emulation.clearDeviceMetricsOverride');
   await session.send('Emulation.setTouchEmulationEnabled', {enabled: false});
@@ -268,6 +277,8 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     console.error('Browser mobile mode:', error.message);
     return reply(503, {error: '暂时无法切换 Chrome'});
+  } finally {
+    if (!fitted) closeBrowser();
   }
 });
 

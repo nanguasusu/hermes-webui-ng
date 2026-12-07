@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# 切换 Chrome 生命周期模式。
+#   chrome-mode               查看状态
+#   chrome-mode manual        手动：关窗口就停，连接时才唤醒，开机不自启（默认）
+#   chrome-mode resident      常驻：开机自启，崩溃自动拉起，不做空闲回收
+#
+# 查状态不会启动 Chrome。
+set -euo pipefail
+
+CONF=/etc/chrome-lifecycle.conf
+SOCK=/run/chrome-lifecycle/control.sock
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+[[ $EUID -eq 0 ]] || die "需要 root：sudo chrome-mode ${1:-status}"
+[[ -f $CONF ]] || die "缺少 $CONF"
+
+set_mode() {
+  sed -i "s/^MODE=.*/MODE=$1/" "$CONF"
+  systemctl restart chrome-lifecycle
+}
+
+case "${1:-status}" in
+  manual)
+    set_mode manual
+    systemctl disable chrome-me >/dev/null 2>&1 || true
+    echo "已切到手动：开机不自启，你关掉窗口后不会被拉起，有人连 9334 才自动唤醒"
+    ;;
+  resident)
+    set_mode resident
+    systemctl enable chrome-me >/dev/null 2>&1 || true
+    systemctl start chrome-me
+    echo "已切到常驻：开机自启，崩溃自动拉起，不做空闲回收"
+    ;;
+  status)
+    cat "$CONF"
+    printf 'chrome-me: %s（开机自启: %s）\n' \
+      "$(systemctl is-active chrome-me)" \
+      "$(systemctl is-enabled chrome-me 2>/dev/null || echo disabled)"
+    printf '控制端点: '
+    curl -s -m 5 --unix-socket "$SOCK" http://x/status || echo '(不可用)'
+    echo
+    ;;
+  *)
+    die "用法: chrome-mode [manual|resident|status]"
+    ;;
+esac

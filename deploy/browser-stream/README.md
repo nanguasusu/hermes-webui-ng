@@ -27,7 +27,8 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 | 8787 | hermes-webui | 鉴权来源，反代每请求都会问它 |
 | 16083 | selkies-screen | 只监听 127.0.0.1，靠反代对外 |
 | 16084 | hermes-browser-proxy | 唯一对外（经隧道）的入口 |
-| 9334 | chrome-me | CDP，控制器和 browser_exec 都连它 |
+| 9334 | chrome-wake | CDP 入口，代理模式见 `../chrome-lifecycle` |
+| 9335 | chrome-me | 真正的 CDP 端口，Chrome 可能处于休眠 |
 
 ## 仓库 ↔ 机器 映射
 
@@ -37,7 +38,10 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 | `deploy/browser-stream/auth.js` | `/etc/hermes-browser-proxy/auth.js` |
 | `deploy/browser-stream/upstream-auth.py` | `/etc/hermes-browser-proxy/upstream-auth.py` |
 | `scripts/browser-mobile-mode.mjs` | `/etc/hermes-browser-proxy/mobile-mode.mjs` |
-| `deploy/browser-stream/systemd/*.service` | `/etc/systemd/system/*.service` |
+| `deploy/browser-stream/systemd/*.service` | `/etc/systemd/system/*.service`（xvfb99、selkies-screen、hermes-browser-proxy、hermes-browser-mode） |
+
+Chrome 本身和它的端口不归这里管：休眠/唤醒见 `deploy/chrome-lifecycle/`。
+反代里的 `/browser-view/wake`、`/browser-view/hold` 依赖那边的 unix socket，装的时候先装生命周期层。
 
 **控制器只有一个源**：`scripts/browser-mobile-mode.mjs`。不要在 `/etc` 里改，改仓库再 `install.sh`。
 

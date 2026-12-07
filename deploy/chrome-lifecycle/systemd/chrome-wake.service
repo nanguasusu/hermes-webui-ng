@@ -1,0 +1,14 @@
+# /etc/systemd/system/chrome-wake.service
+[Unit]
+Description=CDP wake proxy (9334 -> chrome-me on 9335)
+After=chrome-lifecycle.service
+Wants=chrome-lifecycle.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /etc/chrome-lifecycle/wake-proxy.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

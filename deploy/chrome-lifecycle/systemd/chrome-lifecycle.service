@@ -1,0 +1,15 @@
+# /etc/systemd/system/chrome-lifecycle.service
+[Unit]
+Description=Chrome lifecycle: lease endpoint and idle reaper
+After=network.target
+
+[Service]
+Type=simple
+RuntimeDirectory=chrome-lifecycle
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 /etc/chrome-lifecycle/lifecycle.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

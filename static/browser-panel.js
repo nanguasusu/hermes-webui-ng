@@ -10,6 +10,8 @@
   const close = document.getElementById('browserPanelClose');
   const mobileMode = document.getElementById('browserPanelMobileMode');
   const mobileModePath = '/browser-view/mobile-mode';
+  const wakePath = '/browser-view/wake';
+  const holdPath = '/browser-view/hold';
   const fullscreen = document.getElementById('browserPanelFullscreen');
   const resize = document.getElementById('browserPanelResize');
   const layout = document.querySelector('.layout');
@@ -18,6 +20,7 @@
   let frame;
   let crop;
   let modeTimer;
+  let holdTimer;
   let modeRevision = 0;
 
   layout.append(panel);
@@ -89,6 +92,18 @@
 
   new ResizeObserver(renderCrop).observe(stage);
 
+  function holdChrome() {
+    fetch(holdPath, {method: 'POST', cache: 'no-store'}).catch(() => {});
+  }
+
+  function wakeChrome() {
+    // 打开面板即视为要用浏览器：先唤醒（休眠时约 0.6 秒），再每 30 秒续租。
+    // 失败了也不阻断画面，帧里显示的就是空桌面。
+    fetch(wakePath, {method: 'POST', cache: 'no-store'}).catch(() => {});
+    clearInterval(holdTimer);
+    holdTimer = setInterval(holdChrome, 30000);
+  }
+
   function setMobileMode(mode) {
     mobileMode.setAttribute('aria-pressed', String(mode.mobile));
     mobileMode.title = mode.mobile ? '恢复桌面版' : '切换到手机版';
@@ -137,6 +152,7 @@
   async function hide() {
     const exitingFullscreen = document.fullscreenElement === panel && document.exitFullscreen();
     clearInterval(modeTimer);
+    clearInterval(holdTimer);
     ++modeRevision;
     panel.inert = true;
     panel.classList.remove('is-open');
@@ -193,6 +209,7 @@
     panel.inert = false;
     panel.classList.add('is-open');
     launch.setAttribute('aria-expanded', 'true');
+    wakeChrome();
     refreshMobileMode();
     modeTimer = setInterval(refreshMobileMode, 3000);
     close.focus({preventScroll: true});
