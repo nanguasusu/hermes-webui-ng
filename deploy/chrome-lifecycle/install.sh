@@ -91,6 +91,4 @@ else
 fi
 
 systemctl start chrome-lifecycle chrome-wake
-# 安装过程中 stop 过 Chrome，清掉"刚关闭"标记，否则 20 秒内唤醒会被拒。
-rm -f /run/chrome-lifecycle/closed-at
 echo "完成。验证：$HERE/check.sh"

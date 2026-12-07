@@ -10,9 +10,6 @@ Environment=DISPLAY=:99
 ExecStart=/usr/bin/google-chrome --no-sandbox --user-data-dir=/root/.chrome-profile/me --remote-debugging-port=9335 --restore-last-session --no-first-run --no-default-browser-check --disable-blink-features=AutomationControlled --force-device-scale-factor=1 --window-size=1280,720 --window-position=0,0
 Restart=on-failure
 RestartSec=5
-# 任何停止都记一下时间：唤醒代理据此在宽限期内不响应自动重连。
-ExecStopPost=-/bin/mkdir -p /run/chrome-lifecycle
-ExecStopPost=-/bin/touch /run/chrome-lifecycle/closed-at
 
 [Install]
 WantedBy=multi-user.target

@@ -57,15 +57,13 @@ Chrome  --remote-debugging-port=9335
 兜底回收的判据：`没有 9335 客户端连接` **且** `租约过期`，5 秒后二次确认。
 租约来源：唤醒代理每次接受连接 touch 一次；面板打开期间每 30 秒 `POST /browser-view/hold`。
 
-## 为什么关了不会自己回来
+## 关闭就是关闭
 
-Chrome 退出后，agent 的浏览器客户端可能立刻重连一次——那会把刚关掉的浏览器拉回来，
-这就是"关了又会开"。所以 chrome-me 每次停止都会记一个时间戳（`ExecStopPost`），
-唤醒代理在之后 **20 秒**内一律拒绝普通连接（日志：`within close grace, refusing`）。
+`systemctl stop chrome-me` 就是真的停，唤醒代理不会把它拉回来——只有新的连接进来才唤醒。
 
-- 你点 X → 20 秒内谁连都进不来 → 真的停住
-- 你打开面板 → `/wake` 由 lifecycle 直接 start，不走代理，不受这 20 秒限制
-- 20 秒后 agent 再调用 → 正常唤醒
+唯一会"自己回来"的情况：你关掉的那一刻，Hermes 的 CDP supervisor 还有活跃会话
+（也就是最近两分钟用过 `browser_exec`）。它断线后会重试最多 5 次，可能把浏览器带回来。
+那是 agent 还在用，不是守护进程在作祟；不在用的时候关掉就是关掉。
 
 ## 组件
 

@@ -6,16 +6,11 @@
 """
 import asyncio
 import sys
-import time
 from pathlib import Path
 
 LISTEN_PORT = 9334
 UPSTREAM_PORT = 9335
 LEASE = Path('/run/chrome-lifecycle/lease')
-CLOSED_AT = Path('/run/chrome-lifecycle/closed-at')
-# Chrome 关闭后的宽限期：期间忽略普通连接，避免 agent 客户端"重连一下"就把它救活。
-# 面板的 /wake 走 lifecycle 直接启动，不受这个限制。
-CLOSE_GRACE_SECONDS = 20
 KEEPALIVE_SECONDS = 20
 
 _chrome_ready = False
@@ -94,14 +89,6 @@ async def keep_lease():
 async def handle(client_reader, client_writer):
     global _chrome_ready
     touch_lease()
-    # 刚被关掉时，普通客户端（多半是 agent 的重连）一律拒绝，让关闭真的生效。
-    try:
-        if time.time() - CLOSED_AT.stat().st_mtime < CLOSE_GRACE_SECONDS:
-            print('wake: within close grace, refusing', flush=True)
-            client_writer.close()
-            return
-    except OSError:
-        pass
     keepalive = asyncio.create_task(keep_lease())
     upstream_writer = None
     try:

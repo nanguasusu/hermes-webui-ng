@@ -76,8 +76,6 @@ if (( wake_test )); then
   if [[ -n $before ]]; then ok "唤醒前 CDP 可达：$before"; else bad "唤醒前 CDP 不可达（代理本身有问题）"; fi
   systemctl stop chrome-me
   sleep 1
-  # 清掉"刚关闭"标记，模拟"过了一段时间"再连接。
-  rm -f /run/chrome-lifecycle/closed-at
   [[ $(systemctl is-active chrome-me) == inactive ]] && ok "已停掉 Chrome" || bad "停不掉 Chrome"
   t0=$(date +%s%N)
   after=$(curl -s -m 20 http://127.0.0.1:9334/json/version | grep -o '"Browser": *"[^"]*"' || true)
