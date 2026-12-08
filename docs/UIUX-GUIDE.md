@@ -263,11 +263,13 @@ For UI changes, verify the relevant states:
 Controls should remain usable at touch sizes, and mobile navigation should not
 steal chat height unnecessarily.
 
-At phone widths (up to 640px), opening the left sidebar adds one same-document
-history entry without changing the URL. Browser/PWA Back closes that drawer and
-keeps the current conversation, composer draft, and live stream in place.
-Explicit dismissal removes the temporary entry; session navigation waits for
-that traversal to finish. Desktop sidebar toggles do not add history entries.
+At phone widths (up to 640px), the sidebar, workspace, browser, server status,
+and main panels use URL fragments and same-document history. Back dismisses
+the active layer while retaining the conversation, composer draft, and live
+stream. A file preview opened from the workspace returns to its file list
+first. Choosing a main panel from the drawer replaces the drawer's entry.
+Explicit dismissal consumes the same history entry as Back. Settings retains
+its unsaved-changes guard, and desktop toggles do not add mobile entries.
 
 On phones, drag right from the chat background to reveal the sidebar, or left
 from the open sidebar/backdrop to dismiss it. The drawer and scrim follow the

@@ -1,12 +1,22 @@
 # Hermes Web UI: Browser Testing Plan
 
-## Mobile sidebar Back navigation
+## Shared Simplified Chinese interface
+
+Run `./scripts/test.sh tests/test_shared_chinese_ui.py -q` with Playwright and
+Chromium available. The test switches between Simplified Chinese and English
+at phone and desktop widths and checks the composer prompt, theme and
+reasoning options, workspace controls, and translated interpolation. Model
+names and content returned by providers are displayed as supplied.
+
+## Mobile panel Back navigation
 
 Run `./scripts/test.sh tests/test_mobile_sidebar_back.py -q` with Playwright and
 its Chromium browser available. The tests use an isolated browser document and
 production drawer/history handlers, without an Agent or live WebUI server.
 They cover Back/Forward, explicit close, rapid reopen, session-selection races,
 desktop isolation, draft retention, and avoiding session reload during a turn.
+The panel cases cover the server popover, retained browser iframe, workspace
+preview and file list, and the settings unsaved-changes guard.
 On Android, also check the installed PWA: open the sidebar from a conversation,
 use the system edge-back gesture, and confirm only the drawer closes. Repeat
 while streaming and with a draft. OS gesture recognition/animation requires

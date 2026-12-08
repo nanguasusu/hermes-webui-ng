@@ -439,12 +439,13 @@ async function switchPanel(name, opts = {}) {
     if (typeof _kanbanStopPolling === 'function') _kanbanStopPolling();
   }
   _currentPanel = nextPanel;
+  const mobileMainView=typeof _syncMobileMainPanel==='function'&&_syncMobileMainPanel(nextPanel);
   // Mobile drawer visibility: a rail/tab click on a phone should surface the
   // panel synchronously, NOT after the panel's async data load. If the re-open
   // stayed at the bottom of this function, a form opened from inside the drawer
   // (e.g. openWorkspaceCreate closing the drawer) would race the deferred
   // re-open and the drawer would win, covering the main-view form.
-  if (opts.fromRailClick && typeof _isDesktopWidth === 'function' && !_isDesktopWidth()) {
+  if (!mobileMainView && opts.fromRailClick && typeof _isDesktopWidth === 'function' && !_isDesktopWidth()) {
     const sidebar = document.querySelector('.sidebar');
     if (sidebar) {
       sidebar.classList.remove('mobile-session-page');
@@ -10350,8 +10351,14 @@ async function loadSettingsPanel(){
     }
     const agentBadge = $('settings-agent-version-badge');
     if(agentBadge){
-      const agentVersion = (settings.agent_version || 'not detected').toString().trim() || 'not detected';
-      agentBadge.textContent = `Agent: ${agentVersion}`;
+      const agentVersion = String(settings.agent_version || '').trim();
+      if(agentVersion){
+        agentBadge.removeAttribute('data-i18n');
+        agentBadge.textContent = t('settings_agent_version',agentVersion);
+      }else{
+        agentBadge.dataset.i18n='settings_version_agent_unknown';
+        agentBadge.textContent=t(agentBadge.dataset.i18n);
+      }
     }
     // Hydrate appearance controls first so a slow /api/models request
     // cannot overwrite an in-progress theme/skin selection.
@@ -11889,7 +11896,7 @@ async function loadExtensionsPanel(opts){
   );
   if(copyBtn&&!preserveExisting) copyBtn.disabled=true;
   const seq=++_extensionsSidecarMonitorSeq;
-  if(!preserveExisting) target.innerHTML='<div class="extensions-loading">Loading extension diagnostics…</div>';
+  if(!preserveExisting) target.innerHTML=`<div class="extensions-loading">${esc(t('extensions_loading_diagnostics'))}</div>`;
   try{
     const data=await api('/api/extensions/status');
     if(seq!==_extensionsSidecarMonitorSeq) return;
@@ -12103,8 +12110,8 @@ async function loadExtensionsGallery(){
   _extensionsGalleryLoaded=true;
   const galleryEl=$('extensionsGallery');
   const installedEl=$('extensionsInstalled');
-  if(galleryEl) galleryEl.innerHTML='<div class="extensions-loading">Loading gallery…</div>';
-  if(installedEl) installedEl.innerHTML='<div class="extensions-loading">Loading installed extensions…</div>';
+  if(galleryEl) galleryEl.innerHTML=`<div class="extensions-loading">${esc(t('settings_extensions_gallery_loading'))}</div>`;
+  if(installedEl) installedEl.innerHTML=`<div class="extensions-loading">${esc(t('settings_extensions_installed_loading'))}</div>`;
   try{
     const [regData,statusData]=await Promise.all([
       api('/api/extensions/registry'),
@@ -12131,7 +12138,7 @@ function _renderExtensionsGallery(entries,statusData){
     statusData.extensions.forEach(e=>{ if(e&&e.id) installedIds.add(e.id); });
   }
   if(!Array.isArray(entries)||entries.length===0){
-    if(galleryEl) galleryEl.innerHTML='<div class="extensions-empty">No extensions found in the registry.</div>';
+    if(galleryEl) galleryEl.innerHTML=`<div class="extensions-empty">${esc(t('extensions_empty_registry'))}</div>`;
     _renderInstalledExtensionsSurface(statusData);
     return;
   }
@@ -12213,7 +12220,7 @@ async function handleExtensionInstall(btn,entry){
   }catch(e){
     btn.disabled=false;
     btn.textContent=previousText;
-    showToast('Install failed: '+(e&&e.message?e.message:String(e)));
+    showToast(t('extensions_install_failed',e&&e.message?e.message:String(e)));
   }
 }
 
@@ -12224,13 +12231,13 @@ async function handleExtensionUninstall(btn,id){
   btn.textContent='Uninstalling…';
   try{
     await api('/api/extensions/uninstall',{method:'POST',body:JSON.stringify({id})});
-    showToast('Extension uninstalled.');
+    showToast(t('extensions_uninstalled'));
     _extensionsGalleryLoaded=false;
     await loadExtensionsGallery();
   }catch(e){
     btn.disabled=false;
     btn.textContent=previousText;
-    showToast('Uninstall failed: '+(e&&e.message?e.message:String(e)));
+    showToast(t('extensions_uninstall_failed',e&&e.message?e.message:String(e)));
   }
 }
 
@@ -12991,7 +12998,7 @@ function _buildProviderCard(p){
     baseUrlField.className='provider-card-field';
     const baseUrlLabel=document.createElement('label');
     baseUrlLabel.className='provider-card-label';
-    baseUrlLabel.textContent='Base URL';
+    baseUrlLabel.textContent=t('provider_base_url');
     baseUrlField.appendChild(baseUrlLabel);
     const baseUrlRow=document.createElement('div');
     baseUrlRow.className='provider-card-row';
@@ -13004,7 +13011,7 @@ function _buildProviderCard(p){
     const testBtn=document.createElement('button');
     testBtn.type='button';
     testBtn.className='provider-card-btn provider-card-btn-ghost';
-    testBtn.textContent='Test connection';
+    testBtn.textContent=t('provider_test_connection');
     const probeStatus=document.createElement('div');
     probeStatus.className='provider-card-hint';
     baseUrlRow.appendChild(baseUrlInput);
@@ -13016,7 +13023,7 @@ function _buildProviderCard(p){
     keyField.className='provider-card-field';
     const keyLabel=document.createElement('label');
     keyLabel.className='provider-card-label';
-    keyLabel.textContent='API key (optional)';
+    keyLabel.textContent=t('provider_api_key_optional');
     keyField.appendChild(keyLabel);
     const keyRow=document.createElement('div');
     keyRow.className='provider-card-row';
@@ -13024,7 +13031,7 @@ function _buildProviderCard(p){
     keyInput.type='password';
     keyInput.className='provider-card-input';
     keyInput.autocomplete='off';
-    keyInput.placeholder='Optional';
+    keyInput.placeholder=t('provider_optional');
     keyRow.appendChild(keyInput);
     keyField.appendChild(keyRow);
 
@@ -13040,7 +13047,7 @@ function _buildProviderCard(p){
     modelInput.type='text';
     modelInput.className='provider-card-input';
     modelInput.autocomplete='off';
-    modelInput.placeholder='model id';
+    modelInput.placeholder=t('provider_model_id');
     const modelDatalist=document.createElement('datalist');
     const modelListId='providerModelList-'+p.id;
     modelDatalist.id=modelListId;
@@ -13135,11 +13142,11 @@ function _buildProviderCard(p){
     const toggleBtn=document.createElement('button');
     toggleBtn.type='button';
     toggleBtn.className='provider-card-btn provider-card-btn-ghost';
-    toggleBtn.textContent='Show';
+    toggleBtn.textContent=t('provider_show');
     toggleBtn.onclick=()=>{
       const revealed=input.type==='text';
       input.type=revealed?'password':'text';
-      toggleBtn.textContent=revealed?'Show':'Hide';
+      toggleBtn.textContent=revealed?t('provider_show'):t('provider_hide');
     };
     saveBtn=document.createElement('button');
     saveBtn.type='button';
@@ -13166,8 +13173,8 @@ function _buildProviderCard(p){
     const hint=document.createElement('div');
     hint.className='provider-card-hint';
     hint.textContent=p.is_custom
-      ? 'Custom provider loaded from config.yaml / hermes model. Edit it from the CLI or config file.'
-      : 'Provider is managed outside the WebUI.';
+      ? t('provider_custom_config_hint')
+      : t('provider_managed_outside_webui');
     body.appendChild(hint);
   }
 
@@ -13177,7 +13184,7 @@ function _buildProviderCard(p){
     modelSection.className='provider-card-models';
     const modelLabel=document.createElement('div');
     modelLabel.className='provider-card-label';
-    modelLabel.textContent='Models';
+    modelLabel.textContent=t('provider_models_label');
     modelSection.appendChild(modelLabel);
     const modelList=document.createElement('div');
     modelList.className='provider-card-model-tags';
@@ -13199,8 +13206,8 @@ function _buildProviderCard(p){
     if(hiddenCount>0){
       const more=document.createElement('span');
       more.className='provider-card-model-tag provider-card-model-tag-more';
-      more.textContent='+'+hiddenCount+' more';
-      more.title='The /model slash command can autocomplete every model in this provider\'s catalog.';
+      more.textContent=t('provider_more_models_count',hiddenCount);
+      more.title=t('provider_more_models_title');
       modelList.appendChild(more);
     }
     modelSection.appendChild(modelList);
@@ -13217,7 +13224,7 @@ function _buildProviderCard(p){
   refreshBtn.style.display='flex';
   refreshBtn.style.alignItems='center';
   refreshBtn.style.gap='5px';
-  refreshBtn.innerHTML=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg> ${t('providers_refresh_models')||'Refresh Models'}`;
+  refreshBtn.innerHTML=`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg> ${t('providers_refresh_models')}`;
   refreshBtn.onclick=()=>_refreshProviderModels(p.id, refreshBtn);
   refreshRow.appendChild(refreshBtn);
   body.appendChild(refreshRow);
@@ -13312,7 +13319,7 @@ async function _testSelfHostedConnection(providerId){
   const baseUrl=(els.baseUrlInput.value||'').trim();
   const apiKey=(els.apiKeyInput.value||'').trim();
   if(!baseUrl){
-    showToast('Base URL is required');
+    showToast(t('provider_base_url_required'));
     return;
   }
 
@@ -13320,10 +13327,10 @@ async function _testSelfHostedConnection(providerId){
   if(!testBtn) return;
   const prevLabel=testBtn.textContent;
   testBtn.disabled=true;
-  testBtn.textContent='Testing...';
+  testBtn.textContent=t('provider_testing');
   if(els.probeStatus){
     els.probeStatus.style.color='var(--muted)';
-    els.probeStatus.textContent='Testing connection...';
+    els.probeStatus.textContent=t('provider_testing_connection');
   }
 
   try{
@@ -13339,7 +13346,7 @@ async function _testSelfHostedConnection(providerId){
       if(els.probeStatus){
         const count=models.length;
         els.probeStatus.style.color='var(--ok)';
-        els.probeStatus.textContent=`Connected. ${count} model(s) available.`;
+        els.probeStatus.textContent=t('provider_connected_models',count);
       }
       if(!els.modelInput.value&&models.length&&models[0]){
         els.modelInput.value=models[0].id||models[0];
@@ -13354,14 +13361,14 @@ async function _testSelfHostedConnection(providerId){
         els.probeStatus.style.color='var(--accent)';
         els.probeStatus.textContent=`${err}${detail}`;
       }
-      showToast(`Connection test failed: ${err}`);
+      showToast(t('provider_connection_test_failed',err));
     }
   }catch(e){
     if(els.probeStatus){
       els.probeStatus.style.color='var(--accent)';
-      els.probeStatus.textContent=e&&e.message?e.message:'Connection test failed';
+      els.probeStatus.textContent=e&&e.message?e.message:t('provider_connection_failed');
     }
-    showToast('Connection test failed: '+(e&&e.message||'request error'));
+    showToast(t('provider_connection_test_failed',e&&e.message||t('provider_request_error')));
   }finally{
     testBtn.disabled=false;
     testBtn.textContent=prevLabel;
@@ -13375,34 +13382,34 @@ async function _saveSelfHostedProvider(providerId){
   const key=(els.apiKeyInput.value||'').trim();
   const model=(els.modelInput.value||'').trim();
   if(!baseUrl){
-    showToast('Base URL is required');
+    showToast(t('provider_base_url_required'));
     return;
   }
   if(!model){
-    showToast('Model is required');
+    showToast(t('provider_model_required'));
     return;
   }
   if(!els.saveBtn) return;
   const saveBtn=els.saveBtn;
   const prevLabel=saveBtn.textContent;
   saveBtn.disabled=true;
-  saveBtn.textContent='Saving...';
+  saveBtn.textContent=t('providers_saving');
   try{
     const payload={provider:providerId,base_url:baseUrl,model:model};
     if(key) payload.api_key=key;
     const res=await api('/api/providers/self-hosted',{method:'POST',body:JSON.stringify(payload)});
     if(res&&res.ok){
-      showToast(`${res.provider} configured`);
+      showToast(t('provider_configured',res.provider));
       if(els.apiKeyInput) els.apiKeyInput.value='';
       _refreshModelDropdownsAfterProviderChange();
       await loadProvidersPanel();
     }else{
-      showToast(res&&res.error||'Failed to save provider');
+      showToast(res&&res.error||t('provider_save_failed'));
       saveBtn.disabled=false;
       saveBtn.textContent=prevLabel;
     }
   }catch(e){
-    showToast('Error: '+(e&&e.message||'Failed to save provider'));
+    showToast(t('error_prefix')+(e&&e.message||t('provider_save_failed')));
     saveBtn.disabled=false;
     saveBtn.textContent=prevLabel;
   }
@@ -13562,7 +13569,7 @@ async function loadPasskeys(){
     return;
   }
   if(!window.PublicKeyCredential||!navigator.credentials){
-    list.textContent='Passkeys are not supported by this browser/context.';
+    list.textContent=t('passkey_unsupported');
     const btn=$('btnRegisterPasskey'); if(btn) btn.disabled=true;
     return;
   }
@@ -13573,14 +13580,14 @@ async function loadPasskeys(){
       return;
     }
     const creds=(data&&data.credentials)||[];
-    if(!creds.length){list.textContent='No passkeys registered.';return;}
-    list.innerHTML=creds.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px;margin-top:6px"><span>${esc(c.label||'Passkey')}</span><button class="btn-tiny" onclick="deletePasskey(${jsArg(c.id)})">Remove</button></div>`).join('');
-  }catch(e){list.textContent='Failed to load passkeys: '+e.message;}
+    if(!creds.length){list.textContent=t('passkey_empty');return;}
+    list.innerHTML=creds.map(c=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--border);border-radius:8px;padding:8px;margin-top:6px"><span>${esc(c.label||t('passkey_default_label'))}</span><button class="btn-tiny" onclick="deletePasskey(${jsArg(c.id)})">${esc(t('passkey_remove'))}</button></div>`).join('');
+  }catch(e){list.textContent=t('passkey_load_failed',e.message);}
 }
 
 async function registerPasskey(){
-  if(!window.PublicKeyCredential||!navigator.credentials){showToast('Passkeys require a supported browser and secure context.');return;}
-  const label='This device';
+  if(!window.PublicKeyCredential||!navigator.credentials){showToast(t('passkey_require_secure_context'));return;}
+  const label=t('passkey_this_device');
   try{
     const optData=await api('/api/auth/passkey/register/options',{method:'POST',body:'{}'});
     const pk=optData.publicKey;
@@ -13588,22 +13595,22 @@ async function registerPasskey(){
     pk.user=Object.assign({},pk.user,{id:_b64uToBytes(pk.user.id)});
     if(Array.isArray(pk.excludeCredentials)) pk.excludeCredentials=pk.excludeCredentials.map(c=>Object.assign({},c,{id:_b64uToBytes(c.id)}));
     const cred=await navigator.credentials.create({publicKey:pk});
-    if(!cred) throw new Error('Passkey registration cancelled');
+    if(!cred) throw new Error(t('passkey_registration_cancelled'));
     await api('/api/auth/passkey/register',{method:'POST',body:JSON.stringify({
       id:cred.id,rawId:_bytesToB64u(cred.rawId),type:cred.type,label,
       response:{clientDataJSON:_bytesToB64u(cred.response.clientDataJSON),attestationObject:_bytesToB64u(cred.response.attestationObject)}
     })});
-    showToast('Passkey registered');
+    showToast(t('passkey_registered'));
     loadPasskeys();
     try{_syncPasswordlessButton(await api('/api/auth/status'));}catch(_e){}
-  }catch(e){showToast('Passkey registration failed: '+e.message);}
+  }catch(e){showToast(t('passkey_registration_failed',e.message));}
 }
 
 async function deletePasskey(id){
-  const ok=await showConfirmDialog({title:'Remove passkey?',message:'This browser/device will no longer be able to sign in with that passkey.',confirmLabel:'Remove',danger:true,focusCancel:true});
+  const ok=await showConfirmDialog({title:t('passkey_remove_confirm_title'),message:t('passkey_remove_confirm_message'),confirmLabel:t('passkey_remove'),danger:true,focusCancel:true});
   if(!ok) return;
-  try{await api('/api/auth/passkey/delete',{method:'POST',body:JSON.stringify({id})});showToast('Passkey removed');loadPasskeys();try{_syncPasswordlessButton(await api('/api/auth/status'));}catch(_e){}}
-  catch(e){showToast('Failed to remove passkey: '+e.message);}
+  try{await api('/api/auth/passkey/delete',{method:'POST',body:JSON.stringify({id})});showToast(t('passkey_removed'));loadPasskeys();try{_syncPasswordlessButton(await api('/api/auth/status'));}catch(_e){}}
+  catch(e){showToast(t('passkey_remove_failed',e.message));}
 }
 
 function _applySavedSettingsUi(saved, body, opts){
@@ -14500,14 +14507,14 @@ async function signOut(){
 }
 
 async function goPasswordless(){
-  const ok=await showConfirmDialog({title:'Go passwordless?',message:'This removes the password and keeps passkey sign-in enabled. Keep at least one passkey registered or you could lose access.',confirmLabel:'Go passwordless',danger:false,focusCancel:true});
+  const ok=await showConfirmDialog({title:t('passkey_passwordless_confirm'),message:t('passkey_passwordless_warning'),confirmLabel:t('settings_passkeys_passwordless'),danger:false,focusCancel:true});
   if(!ok) return;
   const currentPw=($('settingsCurrentPassword')||{}).value;
   const payload={_passwordless:true};
   if(_settingsPasswordAuthEnabled && currentPw) payload._current_password=currentPw;
   try{
     const saved=await _enqueueSettingsPost({method:'POST',body:JSON.stringify(payload)});
-    showToast('Password removed. Passkey sign-in remains enabled.');
+    showToast(t('passkey_passwordless_ok'));
     _setSettingsAuthButtonsVisible(!!saved.auth_enabled);
     _syncPasswordlessButton({auth_enabled:saved.auth_enabled,password_auth_enabled:false,passkeys_count:1});
     const pwField=$('settingsPassword'); if(pwField) pwField.value='';
@@ -14519,7 +14526,7 @@ async function goPasswordless(){
       _renderSettingsAuthStatus(authStatus);
       _updateAuthWarningBadge(authStatus);
     }catch(e){}
-  }catch(e){showToast('Failed to go passwordless: '+e.message);}
+  }catch(e){showToast(t('passkey_passwordless_failed',e.message));}
 }
 
 async function disableAuth(){

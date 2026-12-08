@@ -21,6 +21,13 @@
 }
 .app-titlebar-server.server-fab:hover{background:var(--surface-subtle-hover);}
 
+@media (min-width:901px){
+  /* Keep the workspace header below the floating titlebar buttons in Focus. */
+  body:has(> .server-fab, > .browser-launch-floating) #workspaceFilesPanel{
+    padding-block-start:46px;
+  }
+}
+
 .server-topdot{
   width:6px;height:6px;border-radius:50%;background:#3FA45B;
   box-shadow:0 0 0 2px rgba(63,164,91,.16);transition:background-color .2s;

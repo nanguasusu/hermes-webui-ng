@@ -537,7 +537,7 @@ function showCompressionRecoveryContinuationHint(){
     const btn=card.querySelector('.compression-recovery-action');
     if(btn&&typeof btn.focus==='function') setTimeout(()=>btn.focus(),120);
   }
-  if(typeof showToast==='function') showToast('This session exhausted context compression. Start a focused continuation, then describe the next narrow task.',4500,'warning');
+  if(typeof showToast==='function') showToast(t('compression_continuation_hint'),4500,'warning');
 }
 
 async function startCompressionRecovery(btn){
@@ -6589,7 +6589,7 @@ function _mountSearchableModelSelect(opts={}){
 
   const noMatchesOption=document.createElement('option');
   noMatchesOption.value='';
-  noMatchesOption.textContent='No matching models';
+  noMatchesOption.textContent=t('models_no_match');
   noMatchesOption.disabled=true;
   noMatchesOption.hidden=true;
   selectEl.appendChild(noMatchesOption);
@@ -8046,15 +8046,11 @@ function _normalizeReasoningEffort(eff){
 }
 
 function _formatReasoningEffortLabel(effort){
-  if(effort==='none') return 'None';
-  if(!effort) return 'Default';
-  if(effort==='minimal') return 'Minimal';
-  if(effort==='low') return 'Low';
-  if(effort==='medium') return 'Medium';
-  if(effort==='high') return 'High';
-  if(effort==='xhigh') return 'XHigh';
-  if(effort==='max') return 'Max';
-  return effort.charAt(0).toUpperCase()+effort.slice(1);
+  const key='reasoning_effort_'+(effort||'default');
+  const localized=typeof t==='function'?t(key):key;
+  if(localized!==key) return localized;
+  const fallback=effort||'default';
+  return fallback.charAt(0).toUpperCase()+fallback.slice(1);
 }
 
 function _reasoningEffortContext(){
@@ -8258,7 +8254,7 @@ function _applyReasoningChip(eff){
   if(chip){
     const inactive=!effort||effort==='none';
     chip.classList.toggle('inactive',inactive);
-    const labelText='Reasoning effort for this chat: '+text;
+    const labelText=t('composer_reasoning_effort_current',text);
     chip.title=labelText;
     chip.setAttribute('aria-label',labelText);
   }
@@ -9788,7 +9784,7 @@ function _activitySettledProcessedLabel(group){
   let durationText=_formatTurnDuration(group&&group.dataset&&group.dataset.turnDuration);
   if(!durationText&&group){
     const durationEl=group.querySelector&&group.querySelector('.tool-call-group-duration');
-    const legacy=String(durationEl&&durationEl.textContent||'').replace(/^\s*Done in\s+/i,'').trim();
+    const legacy=durationEl?.dataset?.durationText||String(durationEl&&durationEl.textContent||'').replace(/^\s*Done in\s+/i,'').trim();
     if(legacy) durationText=legacy;
   }
   return durationText?t('processed_elapsed',durationText):'';
@@ -11937,14 +11933,15 @@ function _applyBusyComposerPlaceholder(){
     input.dataset.readOnlyPlaceholder='true';
     return;
   }
+  const name=assistantDisplayName();
+  const idlePlaceholder=typeof t==='function'?t('composer_message_named',name):'Message '+name+'\u2026';
   if(input.dataset.readOnlyPlaceholder){
-    input.placeholder='Message '+assistantDisplayName()+'\u2026';
+    input.placeholder=idlePlaceholder;
     delete input.dataset.readOnlyPlaceholder;
   }
   if(_compressionPlaceholderSaved!==null) return;
   if(input.disabled) return;
   if(_composerHasContent()) return;
-  const idlePlaceholder='Message '+assistantDisplayName()+'\u2026';
   if(!window._showBusyPlaceholderHint||!S.busy){
     input.placeholder=idlePlaceholder;
     return;
@@ -12413,7 +12410,7 @@ function dismissToast(btnOrEl){
 function copyToastText(btn){
   const el=btn&&btn.closest?btn.closest('#toast'):null;
   const text=el?(el.dataset.toastMessage||el.textContent||''):'';
-  const done=()=>{const old=btn.textContent;btn.textContent='Copied';setTimeout(()=>{btn.textContent=old;},1200);};
+  const done=()=>{const old=btn.textContent;btn.textContent=t('copied');setTimeout(()=>{btn.textContent=old;},1200);};
   _copyText(text).then(done).catch(()=>{});
 }
 function showToast(msg,ms,type){
@@ -14462,7 +14459,7 @@ function clearInflight() {
   localStorage.removeItem(INFLIGHT_KEY);
 }
 function showReconnectBanner(msg) {
-  $('reconnectMsg').textContent = msg || 'A response may have been in progress when you last left.';
+  $('reconnectMsg').textContent = msg || t('reconnect_messages_prompt');
   $('reconnectBanner').classList.add('visible');
 }
 function dismissReconnect() {
@@ -14718,9 +14715,9 @@ function _showAgentHealthAlert(payload){
   const title=$('agentHealthTitle');
   const details=$('agentHealthDetails');
   if(!banner) return;
-  if(title) title.textContent='Hermes agent is not responding';
-  const state=payload&&payload.details&&payload.details.gateway_state?` State: ${payload.details.gateway_state}.`:'';
-  if(details) details.textContent=`Gateway heartbeat failed.${state} Messages may not be delivered until it comes back.`;
+  if(title) title.textContent=t('gateway_heartbeat_title');
+  const state=payload?.details?.gateway_state;
+  if(details) details.textContent=[t('gateway_heartbeat_detail'),state?t('gateway_heartbeat_state',state):''].filter(Boolean).join(' ');
   const restartBtn=$('btnRestartGateway');
   if(restartBtn){
     // The restart drives the LOCAL gateway CLI; hide it unless the server
@@ -14744,19 +14741,19 @@ async function restartGatewayService(){
   btn.disabled = true;
   if(dismissBtn) dismissBtn.disabled = true;
   const originalText = btn.textContent;
-  btn.textContent = 'Restarting...';
+  btn.textContent = t('gateway_restarting');
   try {
     const res = await api('/api/health/restart', {method: 'POST'});
     if(res && res.ok){
-      showToast('Gateway service restarted successfully');
+      showToast(t('gateway_restart_ok'));
       _hideAgentHealthAlert();
       _lastGatewayRestartTime = Date.now();
       setTimeout(pollAgentHealth, 15000);
     } else {
-      showToast(res && res.error || 'Failed to restart gateway service');
+      showToast(res && res.error || t('gateway_restart_error'));
     }
   } catch(e) {
-    showToast('Failed to restart gateway service: ' + e.message);
+    showToast(t('gateway_restart_error_detail',e.message));
   } finally {
     btn.disabled = false;
     if(dismissBtn) dismissBtn.disabled = false;
@@ -14925,7 +14922,8 @@ function _syncUpdateSummaryExpandButton(expanded){
   const btn=$('btnUpdateSummaryExpand');
   if(!btn) return;
   btn.setAttribute('aria-expanded',expanded?'true':'false');
-  btn.textContent=expanded?'Collapse summary':'Expand summary';
+  btn.dataset.i18n=expanded?'update_summary_collapse':'update_summary_expand';
+  btn.textContent=t(btn.dataset.i18n);
 }
 function toggleUpdateSummaryExpanded(){
   const panel=$('updateSummaryPanel');
@@ -15464,7 +15462,7 @@ async function applyClearUpdateLock(btn,opts){
   window._clearLockInFlight=true;
   btn.disabled=true;
   const originalLabel=btn.textContent;
-  btn.textContent='Checking lock…';
+  btn.textContent=t('update_checking_lock');
   try{
     const _clearBody={target};
     if(forceActiveRuns) _clearBody.force_active_runs=true;
@@ -15473,7 +15471,7 @@ async function applyClearUpdateLock(btn,opts){
     if(res.ok){
       sessionStorage.removeItem('hermes-update-checked');
       sessionStorage.removeItem('hermes-update-dismissed');
-      showToast('Update applied — restarting…');
+      showToast(t('update_applied_restarting'));
       _waitForServerThenReload({});
     } else if(res.lock_held){
       // v2.2: server returns manual-instruction. Show the exact `rm`
@@ -15483,7 +15481,7 @@ async function applyClearUpdateLock(btn,opts){
       // runs the normal non-destructive apply).
       _renderLockManualInstruction(target, res);
     } else {
-      const msg='Could not check the lock: '+(res.message||'unknown error');
+      const msg=t('update_lock_check_failure',res.message||t('update_error_unknown'));
       const errEl=$('updateError');
       if(errEl){errEl.textContent=msg;errEl.style.display='block';}
       else showToast(msg);
@@ -15492,7 +15490,7 @@ async function applyClearUpdateLock(btn,opts){
       }
     }
   }catch(e){
-    const msg='Lock-check request failed: '+((e&&e.message)||String(e));
+    const msg=t('update_lock_request_failure',(e&&e.message)||String(e));
     const errEl=$('updateError');
     if(errEl){errEl.textContent=msg;errEl.style.display='block';}
     else showToast(msg);
@@ -15510,14 +15508,14 @@ function _renderLockManualInstruction(target, res){
   const cmd = res.manual_command || ('rm -f ' + (res.well_known_lock_path || '.git/index.lock'));
   const errEl=$('updateError');
   if(!errEl){
-    showToast('Lock present. Run: '+cmd);
+    showToast(t('update_lock_command_toast',cmd));
     return;
   }
   errEl.style.display='block';
   errEl.innerHTML='';
   const intro=document.createElement('div');
   intro.style.marginBottom='6px';
-  intro.textContent='A stale .git/index.lock is present. The server cannot remove it safely — please run this command on the host:';
+  intro.textContent=t('update_stale_lock_instructions');
   errEl.appendChild(intro);
   const code=document.createElement('pre');
   code.style.background='rgba(0,0,0,0.05)';
@@ -15536,25 +15534,25 @@ function _renderLockManualInstruction(target, res){
   const copyBtn=document.createElement('button');
   copyBtn.type='button';
   copyBtn.className='update-btn';
-  copyBtn.textContent='Copy command';
+  copyBtn.textContent=t('update_copy_command');
   copyBtn.onclick=async()=>{
     try{
       if(navigator.clipboard&&navigator.clipboard.writeText){
         await navigator.clipboard.writeText(cmd);
-        copyBtn.textContent='Copied';
-        setTimeout(()=>{ copyBtn.textContent='Copy command'; }, 1500);
+        copyBtn.textContent=t('copied');
+        setTimeout(()=>{ copyBtn.textContent=t('update_copy_command'); }, 1500);
       } else {
-        copyBtn.textContent='Clipboard unavailable';
+        copyBtn.textContent=t('update_clipboard_unavailable');
       }
     } catch(_){
-      copyBtn.textContent='Copy failed';
+      copyBtn.textContent=t('update_copy_failed');
     }
   };
   actions.appendChild(copyBtn);
   const retryBtn=document.createElement('button');
   retryBtn.type='button';
   retryBtn.className='update-btn update-primary';
-  retryBtn.textContent="I've removed the lock — retry update";
+  retryBtn.textContent=t('update_lock_removed_retry');
   retryBtn.dataset.target=target;
   retryBtn.onclick=()=>{ applyClearUpdateLock(retryBtn); };
   actions.appendChild(retryBtn);
@@ -15564,7 +15562,7 @@ function _renderLockManualInstruction(target, res){
     other.style.marginTop='6px';
     other.style.fontSize='11px';
     other.style.opacity='0.85';
-    other.textContent='Other lock files also present: '+res.other_locks.join(', ');
+    other.textContent=t('update_other_locks',res.other_locks.join(', '));
     errEl.appendChild(other);
   }
 }
@@ -15606,15 +15604,15 @@ async function forceUpdate(btn,opts){
   const forceActiveRuns=!!(opts&&opts.forceActiveRuns===true);
   if(!forceActiveRuns){
     const confirmed=await showConfirmDialog({
-      title:'Force update '+target+'?',
-      message:'This will discard all local changes and delete untracked files in the '+target+' repo, then reset to the latest remote version. This cannot be undone.',
-      confirmLabel:'Force update',
+      title:t('update_force_confirmation',target),
+      message:t('update_force_discard_warning',target),
+      confirmLabel:t('update_force_button'),
       danger:true,
       focusCancel:true,
     });
     if(!confirmed) return;
   }
-  btn.disabled=true;btn.textContent='Force updating\u2026';
+  btn.disabled=true;btn.textContent=t('update_force_in_progress');
   const errEl=$('updateError');
   if(errEl){errEl.style.display='none';}
   try{
@@ -15626,20 +15624,20 @@ async function forceUpdate(btn,opts){
     if(forceActiveRuns&&opts.confirmedGateway) Object.assign(_forceBody,opts.confirmedGateway);  // #8746
     const res=await api('/api/updates/force',{method:'POST',body:JSON.stringify(_forceBody),timeoutMs:300000});
     if(!res.ok){
-      if(errEl){errEl.textContent='Force update failed: '+(res.message||'unknown error');errEl.style.display='block';}
-      btn.disabled=false;btn.textContent='Force update';btn.style.display='inline-block';
+      if(errEl){errEl.textContent=t('update_force_failed',res.message||t('update_error_unknown'));errEl.style.display='block';}
+      btn.disabled=false;btn.textContent=t('update_force_button');btn.style.display='inline-block';
       if(res.restart_blocked&&res.force_available){
         _renderActiveRunsForceOffer(target,res,(gw)=>forceUpdate(btn,{forceActiveRuns:true,confirmedGateway:gw}));
       }
       return;
     }
-    showToast('Force update applied — restarting…');
+    showToast(t('update_force_applied'));
     sessionStorage.removeItem('hermes-update-checked');
     sessionStorage.removeItem('hermes-update-dismissed');
     _waitForServerThenReload({baselineServerIdentity});
   }catch(e){
-    if(errEl){errEl.textContent='Force update failed: '+e.message;errEl.style.display='block';}
-    btn.disabled=false;btn.textContent='Force update';
+    if(errEl){errEl.textContent=t('update_force_failed',e.message);errEl.style.display='block';}
+    btn.disabled=false;btn.textContent=t('update_force_button');
   }
 }
 
@@ -17642,7 +17640,7 @@ function _decorateTransparentEventRow(row, opts){
       if(btnRow&&btnRow.parentNode===header&&!btnRow.children.length) btnRow.remove();
       header.style.flexDirection='row';
       const label=header.querySelector('.thinking-card-label');
-      if(label) label.textContent='Thinking';
+      if(label) label.textContent=t('thinking');
       let preview=header.querySelector('.transparent-event-preview,.transparent-event-thinking-preview');
       const previewText=_transparentEventPreview(opts.preview||opts.text||row.textContent||'');
       if(previewText){
@@ -24249,7 +24247,7 @@ function renderMessages(options){
       if(durationText){
         const duration=document.createElement('span');
         duration.className='msg-duration-inline';
-        duration.textContent=`Done in ${durationText}`;
+        duration.textContent=t('activity_answer_done_in',durationText);
         fragments.push(duration);
       }
       if(usedModelText&&!_transparentFooterOwnsModel){
@@ -25323,7 +25321,8 @@ function _syncToolCallGroupSummary(group){
     if(group.getAttribute('data-run-activity-group')==='1'){
       const durationText=_formatTurnDuration(group.dataset.turnDuration);
       const label=durationText?'':_activityElapsedLabel(group);
-      durationEl.textContent=durationText?` Done in ${durationText}`:(label?` Working for ${label}`:'');
+      durationEl.dataset.durationText=durationText||'';
+      durationEl.textContent=durationText?' '+t('activity_answer_done_in',durationText):(label?' '+t('activity_answer_working_for',label):'');
       durationEl.style.display=durationEl.textContent?'':'none';
     }else if(group.getAttribute('data-live-tool-call-group')==='1'){
       const activeText=_activityElapsedLabel(group);
@@ -25336,7 +25335,8 @@ function _syncToolCallGroupSummary(group){
       durationEl.style.display='none';
     }else{
       const durationText=_formatTurnDuration(group.dataset.turnDuration);
-      durationEl.textContent=durationText?` Done in ${durationText}`:'';
+      durationEl.dataset.durationText=durationText||'';
+      durationEl.textContent=durationText?' '+t('activity_answer_done_in',durationText):'';
       durationEl.style.display=durationText?'':'none';
     }
   }
@@ -25523,7 +25523,7 @@ function appendLiveToolCard(tc){
   }
   const worklog=_toolWorklogListEl(group) || list;
   const waiting=worklog.querySelector('.agent-activity-status[data-activity-event-id="thinking-placeholder"] .agent-activity-status-label');
-  if(waiting&&tc.done===false) waiting.textContent='Waiting on tool result';
+  if(waiting&&tc.done===false) waiting.textContent=t('activity_waiting_for_tool');
   const row=buildToolCard(tc);
   if(tid) row.dataset.liveTid=tid;
   list.appendChild(row);

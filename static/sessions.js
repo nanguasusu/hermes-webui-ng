@@ -12662,7 +12662,7 @@ if(typeof window!=='undefined'){
     // handler had. A user mid-turn who hits browser Back should NOT lose the
     // active stream. They can hit Back again once the turn ends.
     if(S.busy){
-      if(typeof showToast==='function') showToast('Finish the current turn before switching sessions.',3000);
+      if(typeof showToast==='function') showToast(t('chat_finish_turn_before_switching'),3000);
       return;
     }
     // An open app dialog belongs to this conversation: dismiss it first.

@@ -187,6 +187,7 @@
     panel.classList.remove('is-open');
     setExpanded(false);
     launch.setAttribute('aria-expanded', 'false');
+    if (typeof _closeMobileLayer === 'function') _closeMobileLayer('browser');
     if (!exitingFullscreen) launch.focus({preventScroll: true});
     await Promise.allSettled([
       exitingFullscreen,
@@ -198,11 +199,8 @@
     }
   }
 
-  launch.addEventListener('click', () => {
-    if (!panel.inert) {
-      hide();
-      return;
-    }
+  function show() {
+    if (!panel.inert) return;
     if (!frame) {
       frame = document.createElement('iframe');
       frame.className = 'browser-panel-frame';
@@ -242,7 +240,16 @@
     refreshMobileMode();
     modeTimer = setInterval(refreshMobileMode, 3000);
     close.focus({preventScroll: true});
+    if (typeof _openMobileLayer === 'function') _openMobileLayer('browser');
+  }
+
+  launch.addEventListener('click', () => {
+    if (panel.inert) show();
+    else hide();
   });
+  if (typeof _registerMobileLayer === 'function') {
+    _registerMobileLayer('browser', show, () => { if (!panel.inert) hide(); });
+  }
 
   collapse.addEventListener('click', hide);
   close.addEventListener('click', () => {

@@ -118,7 +118,7 @@ async function api(path,opts={}){
         const err=(e&&e.name==='TimeoutError')?e:new Error('Request timed out. Please try again.');
         err.name='TimeoutError';
         err.timeout=true;
-        if(timeoutToast&&typeof showToast==='function') showToast('Request timed out. Please try again.',5000,'error');
+        if(timeoutToast&&typeof showToast==='function') showToast(t('workspace_retry_timeout'),5000,'error');
         throw err;
       }
       // Only retry on network errors (TypeError from fetch), not on HTTP errors
@@ -632,11 +632,11 @@ function renderSessionArtifacts(){
   const skillsOpen=!currentDisclosure||currentDisclosure.dataset.sessionId!==ownerId||currentDisclosure.open;
   if(count) count.textContent = String(items.length + skills.length);
   if(!S.session){
-    root.innerHTML = '<div class="workspace-artifact-empty">Open a conversation to see files changed in this session.</div>';
+    root.innerHTML = `<div class="workspace-artifact-empty">${esc(t('workspace_artifacts_no_session'))}</div>`;
     return;
   }
   if(!items.length&&!skills.length){
-    root.innerHTML = '<div class="workspace-artifact-empty">No artifacts detected yet. Files created or edited during this session will appear here.</div>';
+    root.innerHTML = `<div class="workspace-artifact-empty">${esc(t('workspace_artifacts_empty'))}</div>`;
     return;
   }
   // Strip workspace prefix for display so long absolute paths don't clutter the list.
@@ -1414,7 +1414,7 @@ function updateEditBtn(){
   btn.innerHTML = editing ? `&#128190; ${t('save')}` : `&#9998; ${t('edit')}`;
   btn.title = editing ? t('save_title') : t('edit_title');
   btn.style.color = editing ? 'var(--blue)' : '';
-  if(_previewDirty) btn.innerHTML = '&#128190; Save*';
+  if(_previewDirty) btn.innerHTML = `&#128190; ${t('save')}*`;
 }
 
 async function toggleEditMode(){
@@ -1424,7 +1424,7 @@ async function toggleEditMode(){
     return;
   }
   if(!editing && _previewServerEditable===false){
-    showToast('This Office document is preview-only.', 3000, 'error');
+    showToast(t('workspace_office_preview_only'), 3000, 'error');
     return;
   }
   if(editing){
@@ -1548,6 +1548,7 @@ async function openFile(path, opts={}){
   $('fileTree').style.display='none';
 
   _previewCurrentPath = path;
+  if(typeof _syncMobileWorkspaceHistory==='function')_syncMobileWorkspaceHistory();
   // #6710: this open's ownership token (see _previewOpenOwned). Captured before
   // the first await of any branch so a slower completion can be recognised as
   // stale and rejected instead of committing over a newer preview.

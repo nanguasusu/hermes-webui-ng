@@ -443,65 +443,191 @@ function _hasWorkspacePreviewVisible(){
   return !!(preview&&preview.classList.contains('visible'));
 }
 
-// A phone drawer is a same-document navigation layer. Keep its URL unchanged:
-// Back dismisses it without loading the conversation again or detaching its SSE.
-const _MOBILE_SIDEBAR_HISTORY_KEY='hermes_mobile_sidebar';
-let _mobileSidebarHistoryOpen=!!window.history.state?.[_MOBILE_SIDEBAR_HISTORY_KEY];
-let _mobileSidebarHistoryClosing=false;
-let _mobileSidebarPendingSessionUrl=null;
+// Phone panels are same-document history entries. The session path and chat
+// runtime belong to sessions.js; the fragment records the visible navigation.
+const _MOBILE_HISTORY_KEY='hermes_mobile_layers';
+const _mobileLayerViews=new Map();
+let _mobileLayers=[];
+let _mobileBaseHash='';
+let _mobileHistoryClosing=false;
+let _mobileHistoryApplying=false;
+let _mobileHistoryReopen=null;
+let _mobileHistorySession=null;
 
-function _syncMobileSidebarHistory(open){
-  if(_mobileSidebarHistoryClosing)return;
-  const history=window.history;
-  if(open){
-    if(_mobileSidebarHistoryOpen)return;
-    try{
-      history.pushState({...history.state,[_MOBILE_SIDEBAR_HISTORY_KEY]:true},'',window.location.href);
-      _mobileSidebarHistoryOpen=true;
-    }catch(_e){ /* A browser denying history must not prevent opening the drawer. */ }
-  }else if(_mobileSidebarHistoryOpen){
-    _mobileSidebarHistoryOpen=false;
-    if(history.state?.[_MOBILE_SIDEBAR_HISTORY_KEY]){
-      _mobileSidebarHistoryClosing=true;
-      history.back();
-    }
-  }
+function _registerMobileLayer(route, show, hide){
+  _mobileLayerViews.set(route,{show,hide});
 }
 
-// Explicit closes traverse asynchronously. Wait before publishing a new session
-// URL, otherwise pushState can race Back and leave the address on the old chat.
+function _writeMobileHistory(layers, method){
+  const next=new URL(location.href);
+  next.hash=layers.length?'#'+layers.at(-1):_mobileBaseHash;
+  const saved={layers,baseHash:_mobileBaseHash};
+  if(layers.includes('workspace/preview')&&_previewCurrentPath){
+    saved.preview={path:_previewCurrentPath,sessionId:S.session?.session_id};
+  }
+  const state={...history.state,[_MOBILE_HISTORY_KEY]:saved};
+  history[method](state,'',next);
+  _mobileLayers=layers;
+}
+
+function _openMobileLayer(route, replace=false){
+  if(!_isPhoneWidthViewport()||_mobileHistoryApplying)return;
+  if(_mobileHistoryClosing){
+    _mobileHistoryReopen={route,replace};
+    return;
+  }
+  const last=_mobileLayers.at(-1);
+  if(last===route)return;
+  if(!_mobileLayers.length)_mobileBaseHash=location.hash;
+  // Clicking another toolbar control dismisses the server popover as part
+  // of that click, so it should not reappear beneath the new panel.
+  replace=!!last&&(replace||last==='server');
+  _writeMobileHistory([...(replace?_mobileLayers.slice(0,-1):_mobileLayers),route],
+    replace?'replaceState':'pushState');
+}
+
+function _closeMobileLayer(route, count=1){
+  if(_mobileHistoryApplying)return;
+  if(_mobileHistoryClosing){
+    if(_mobileHistoryReopen?.route===route)_mobileHistoryReopen=null;
+    return;
+  }
+  if(_mobileLayers.at(-1)!==route)return;
+  _mobileHistoryClosing=true;
+  history.go(-count);
+}
+
+function _isMobileMainRoute(route){
+  return route==='settings'||route.startsWith('panel/');
+}
+
+function _mobileMainPanel(layers){
+  const route=layers.findLast(_isMobileMainRoute);
+  return route==='settings'?'settings':route?.slice(6)||'chat';
+}
+
+function _syncMobileMainPanel(name){
+  if(!_isPhoneWidthViewport()||_mobileHistoryApplying)return false;
+  const top=_mobileLayers.at(-1);
+  if(name==='chat'){
+    const firstPanel=_mobileLayers.findIndex(_isMobileMainRoute);
+    if(firstPanel>=0)_closeMobileLayer(top,_mobileLayers.length-firstPanel);
+    return false;
+  }
+  if(!MAIN_VIEW_PANELS.includes(name)&&name!=='todos')return false;
+  const route=name==='settings'?'settings':'panel/'+name;
+  const previous=_mobileLayers.lastIndexOf(route);
+  const replaceDrawer=top==='sidebar';
+  if(previous>=0){
+    const steps=_mobileLayers.length-1-previous;
+    if(steps)_closeMobileLayer(top,steps);
+  }else{
+    _openMobileLayer(route,replaceDrawer);
+  }
+  if(replaceDrawer&&name!=='todos')closeMobileSidebar();
+  return name!=='todos';
+}
+
+function _syncMobileSidebarHistory(open){
+  if(_mobileLayers.at(-1)==='panel/todos'){
+    if(!open)_closeMobileLayer('panel/todos');
+    return;
+  }
+  if(open)_openMobileLayer('sidebar');
+  else _closeMobileLayer('sidebar');
+}
+
+// Selecting a conversation can close a drawer before the asynchronous
+// traversal settles. Publish the new session URL only after those entries go.
 function _deferMobileSidebarSessionUrl(sid){
-  if(!_mobileSidebarHistoryOpen&&!_mobileSidebarHistoryClosing)return false;
-  _mobileSidebarPendingSessionUrl=sid;
-  if(_mobileSidebarHistoryOpen)closeMobileSidebar();
+  if(!_mobileLayers.length&&!_mobileHistoryClosing)return false;
+  _mobileHistorySession=sid;
+  if(!_mobileHistoryClosing)_closeMobileLayer(_mobileLayers.at(-1),_mobileLayers.length);
   return true;
 }
 
+function _mobileWorkspaceRoute(layers){
+  return layers.findLast(route=>route==='workspace'||route==='workspace/preview');
+}
+
+function _applyMobileHistory(layers, reopen){
+  const previous=_mobileLayers;
+  const oldMain=_mobileMainPanel(previous);
+  const nextMain=_mobileMainPanel(layers);
+  const oldDrawer=previous.includes('sidebar')||oldMain==='todos';
+  const nextDrawer=layers.includes('sidebar')||nextMain==='todos';
+  const oldWorkspace=_mobileWorkspaceRoute(previous);
+  const nextWorkspace=_mobileWorkspaceRoute(layers);
+  _mobileLayers=layers;
+  _mobileHistoryApplying=true;
+  try{
+    for(const route of [...previous].reverse()){
+      if(!layers.includes(route)&&reopen?.route!==route)_mobileLayerViews.get(route)?.hide();
+    }
+    if(oldDrawer&&!nextDrawer&&reopen?.route!=='sidebar')dismissMobileSidebar();
+    if(oldMain!==nextMain&&_currentPanel!==nextMain)void switchPanel(nextMain);
+    if(nextDrawer&&!oldDrawer)_openMobileSidebarFromGesture();
+    if(oldWorkspace!==nextWorkspace&&(!reopen||reopen.route!==oldWorkspace)){
+      _applyMobileWorkspaceRoute(nextWorkspace);
+    }
+    for(const route of layers){
+      if(!previous.includes(route))_mobileLayerViews.get(route)?.show();
+    }
+  }finally{
+    _mobileHistoryApplying=false;
+  }
+}
+
 function _onMobileSidebarPopState(event){
-  if(_mobileSidebarHistoryClosing){
-    _mobileSidebarHistoryClosing=false;
-    event.stopImmediatePropagation();
-    const sid=_mobileSidebarPendingSessionUrl;
-    _mobileSidebarPendingSessionUrl=null;
-    if(sid)_setActiveSessionUrl(sid);
-    // Reopening before the asynchronous Back settles still gets one layer.
-    const sidebar=document.querySelector('.sidebar');
-    _syncMobileSidebarHistory(_isPhoneWidthViewport()&&!!sidebar?.classList.contains('mobile-open'));
+  const saved=event.state?.[_MOBILE_HISTORY_KEY];
+  const layers=_isPhoneWidthViewport()?(saved?.layers||[]):[];
+  if(!_mobileLayers.length&&!layers.length&&!_mobileHistoryClosing)return false;
+  event.stopImmediatePropagation();
+  _mobileHistoryClosing=false;
+
+  if(_mobileLayers.includes('settings')&&!layers.includes('settings')
+      &&_currentPanel==='settings'&&_settingsDirty){
+    _beforePanelSwitch(_mobileMainPanel(layers));
+    // Back already moved. Restore exactly one settings entry while the
+    // existing Save/Discard controls decide whether to leave.
+    _writeMobileHistory(_mobileLayers,'pushState');
     return true;
   }
-  if(_mobileSidebarHistoryOpen&&!event.state?.[_MOBILE_SIDEBAR_HISTORY_KEY]){
-    _mobileSidebarHistoryOpen=false;
-    event.stopImmediatePropagation();
-    dismissMobileSidebar();
-    return true;
-  }else if(event.state?.[_MOBILE_SIDEBAR_HISTORY_KEY]&&_isPhoneWidthViewport()){
-    // Forward may revisit the drawer entry after a Back dismissal.
-    _mobileSidebarHistoryOpen=true;
-    event.stopImmediatePropagation();
-    _openMobileSidebarFromGesture();
-    return true;
+
+  const reopen=_mobileHistoryReopen;
+  _mobileHistoryReopen=null;
+  if(layers.length)_mobileBaseHash=saved.baseHash;
+  _applyMobileHistory(layers,reopen);
+  const preview=saved?.preview;
+  if(!_mobileHistorySession&&_mobileWorkspaceRoute(layers)==='workspace/preview'
+      &&preview&&preview.sessionId===S.session?.session_id&&preview.path!==_previewCurrentPath){
+    void openFile(preview.path);
   }
-  return false;
+  if(_mobileHistorySession){
+    if(layers.length){
+      _closeMobileLayer(layers.at(-1),layers.length);
+      return true;
+    }
+    const sid=_mobileHistorySession;
+    _mobileHistorySession=null;
+    _setActiveSessionUrl(sid);
+  }else if(reopen){
+    _openMobileLayer(reopen.route,reopen.replace);
+  }
+  return true;
+}
+
+function _restoreMobileHistory(){
+  const saved=history.state?.[_MOBILE_HISTORY_KEY];
+  if(!_isPhoneWidthViewport()||_mobileLayers.length||!saved?.layers.length)return;
+  _mobileBaseHash=saved.baseHash;
+  _applyMobileHistory(saved.layers);
+  // A restored document has no mounted preview. Reopen only a file from
+  // this conversation, through the same file-opening path as the workspace.
+  const preview=saved.preview;
+  if(_mobileWorkspaceRoute(saved.layers)==='workspace/preview'&&preview&&preview.sessionId===S.session?.session_id){
+    void openFile(preview.path);
+  }
 }
 
 // Take an off-canvas panel out of the tab order (and of AT/hit-testing) while it
@@ -658,6 +784,38 @@ function syncWorkspacePanelState(){
   _setWorkspacePanelMode(_workspacePanelMode==='preview'?'closed':_workspacePanelMode);
 }
 
+function _syncMobileWorkspaceHistory(){
+  if(_workspacePanelMode==='closed')return;
+  if(_hasWorkspacePreviewVisible()){
+    if(!_mobileHistoryApplying&&!_mobileHistoryClosing&&_isPhoneWidthViewport()
+        &&_mobileLayers.at(-1)==='workspace/preview'
+        &&history.state?.[_MOBILE_HISTORY_KEY]?.preview?.path!==_previewCurrentPath){
+      _writeMobileHistory(_mobileLayers,'replaceState');
+    }else{
+      _openMobileLayer('workspace/preview');
+    }
+  }else if(_mobileLayers.at(-1)==='workspace/preview'){
+    if(_mobileLayers.at(-2)==='workspace')_closeMobileLayer('workspace/preview');
+    else _openMobileLayer('workspace',true);
+  }else{
+    _openMobileLayer('workspace');
+  }
+}
+
+function _applyMobileWorkspaceRoute(route){
+  if(!route){
+    closeWorkspacePanel(_workspacePanelInvokerForBand());
+    return;
+  }
+  const preview=route==='workspace/preview'&&!!_previewCurrentPath;
+  $('previewArea').classList.toggle('visible',preview);
+  $('fileTree').style.display=preview?'none':'';
+  if(preview)renderFileBreadcrumb(_previewCurrentPath);
+  else renderBreadcrumb();
+  _setWorkspacePanelDismissed(false);
+  _setWorkspacePanelMode(preview?'preview':'browse');
+}
+
 function openWorkspacePanel(mode='browse'){
   // Explicit user reopen — clear the dismissal flag so future previews
   // auto-open the panel again normally.
@@ -665,9 +823,10 @@ function openWorkspacePanel(mode='browse'){
   if(mode==='browse'&&!S.session&&!_hasWorkspacePreviewVisible()&&!S._profileDefaultWorkspace)return;
   if(mode==='preview'&&_workspacePanelMode==='browse'){
     syncWorkspacePanelUI();
-    return;
+  }else{
+    _setWorkspacePanelMode(mode);
   }
-  _setWorkspacePanelMode(mode);
+  _syncMobileWorkspaceHistory();
 }
 
 function closeWorkspacePanel(returnFocusTo){
@@ -689,6 +848,11 @@ function closeWorkspacePanel(returnFocusTo){
   // the user reopens the panel.
   _markWorkspacePanelClosedByUser();
   _setWorkspacePanelMode('closed', returnFocusTo);
+  const route=_mobileWorkspaceRoute(_mobileLayers);
+  if(route){
+    const fromFileList=route==='workspace/preview'&&_mobileLayers.at(-2)==='workspace';
+    _closeMobileLayer(route,fromFileList?2:1);
+  }
 }
 
 function ensureWorkspacePreviewVisible(){
@@ -697,11 +861,16 @@ function ensureWorkspacePreviewVisible(){
     _setWorkspacePanelMode('preview');
   }
   else syncWorkspacePanelUI();
+  _syncMobileWorkspaceHistory();
 }
 
 function handleWorkspaceClose(){
   if(_hasWorkspacePreviewVisible()){
-    clearPreview();
+    if(_mobileLayers.at(-1)==='workspace/preview'){
+      _closeMobileLayer('workspace/preview');
+    }else{
+      clearPreview();
+    }
     return;
   }
   // Explicit dismiss: hand focus back to the control that opened the panel, like
@@ -1218,7 +1387,7 @@ function mobileSwitchPanel(name){
   switchPanel(name);
   if(name==='chat'){
     closeMobileSidebar();
-  } else {
+  } else if(!_isPhoneWidthViewport()||(name!=='settings'&&!MAIN_VIEW_PANELS.includes(name))){
     // Same reason as toggleMobileSidebar(): above 640px reveal the real
     // expanded sidebar rather than a drawer state that the next resize (or
     // _applySidebarState()) would immediately drop.
@@ -3171,6 +3340,9 @@ function clearPreview(opts={}){
   if(closePanelAfter)closeWorkspacePanel();
   else if(keepPanelOpen&&_workspacePanelMode==='preview')openWorkspacePanel('browse');
   else syncWorkspacePanelUI();
+  if(typeof _mobileLayers!=='undefined'&&!closePanelAfter&&_mobileWorkspaceRoute(_mobileLayers)){
+    _syncMobileWorkspaceHistory();
+  }
 }
 $('btnClearPreview').onclick=handleWorkspaceClose;
 // workspacePath click handler removed -- use topbar workspace chip dropdown instead
@@ -4163,7 +4335,7 @@ function applyBotName(){
   const topbarTitle=$('topbarTitle');
   if(topbarTitle && (!S.session)) topbarTitle.textContent=name;
   const msg=$('msg');
-  if(msg) msg.placeholder='Message '+name+'\u2026';
+  if(msg) msg.placeholder=typeof t==='function'?t('composer_message_named',name):'Message '+name+'\u2026';
   if(typeof _applyBusyComposerPlaceholder==='function') _applyBusyComposerPlaceholder();
 }
 
@@ -5177,7 +5349,7 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
   if(typeof startGatewaySSE==='function') startGatewaySSE();
   // No saved session to restore, so the intent is simply the landing view.
   await _applyPendingPanelIntent();
-})().catch(e=>{
+})().then(_restoreMobileHistory).catch(e=>{
   console.error('[hermes] boot failed', e);
   window._bootTranscriptPending=false;
   try{if(typeof _hideBootLoader==='function') _hideBootLoader();}catch(_){}

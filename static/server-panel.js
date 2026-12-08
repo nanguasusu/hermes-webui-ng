@@ -155,6 +155,7 @@
     if (!pop) return;
     pop.hidden = false;
     if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (typeof _openMobileLayer === 'function') _openMobileLayer('server');
     positionPopover();
     load();
     if (refreshTimer) clearInterval(refreshTimer);
@@ -167,6 +168,7 @@
     if (!pop) return;
     pop.hidden = true;
     if (btn) btn.setAttribute('aria-expanded', 'false');
+    if (typeof _closeMobileLayer === 'function') _closeMobileLayer('server');
     if (refreshTimer) {
       clearInterval(refreshTimer);
       refreshTimer = null;
@@ -183,6 +185,9 @@
     btn = $('btnServerPanel');
     pop = $('serverPopover');
     if (!btn || !pop) return;
+    if (typeof _registerMobileLayer === 'function') {
+      _registerMobileLayer('server', openPopover, closePopover);
+    }
 
     homeParent = btn.parentElement;
     ensureEntry();
