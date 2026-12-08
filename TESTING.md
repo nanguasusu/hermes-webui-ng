@@ -11,6 +11,19 @@ when the list arrives, without losing the draft. Repeat after reloading the same
 tab. An explicit session link or a saved conversation must still reveal the
 correct restored transcript, not the blank composer first.
 
+## Usage and transcript module boundaries
+
+Run `./scripts/test.sh -q tests/test_insights_module.py tests/test_insights.py tests/test_code_blocks_module.py tests/test_issue484_json_tree_viewer.py tests/test_issue1096_copy_buttons.py tests/test_issue7752_virtualized_code_highlight_sync.py`.
+Use a disposable session to verify that switching sessions or settling a
+response still highlights fenced code immediately, JSON/YAML offers
+Tree/Raw, and the same block never gets duplicate copy controls. Open a test
+public share as well: the conditional highlighting helper must not depend on
+the app's locale script, and the Share page must not start a terminal or a
+live chat.
+Check Usage Analytics with both date-string and trailing windows; the route
+still responds from the current profile, with optional CLI data from its
+read-only state DB.
+
 ## Optional startup assets
 
 Run `./scripts/test.sh -q tests/test_lazy_startup_assets.py tests/test_insights.py tests/test_embedded_workspace_terminal.py tests/test_pwa_manifest_sw.py`.

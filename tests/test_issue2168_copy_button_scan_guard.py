@@ -17,9 +17,13 @@ after the first pass, a repeat pass must select zero code blocks.
 import re
 
 
-def _ui_src() -> str:
-    with open("static/ui.js", encoding="utf-8") as f:
-        return f.read()
+_CODE_BLOCKS_FUNCTIONS = {"highlightCode", "initTreeViews", "addCopyButtons"}
+
+
+def _source_path(name: str) -> str:
+    if name in _CODE_BLOCKS_FUNCTIONS:
+        return "static/code-blocks.js"
+    return "static/ui.js"
 
 
 def _fn(name: str) -> str:
@@ -28,9 +32,11 @@ def _fn(name: str) -> str:
     A fixed character window silently truncates once the function grows, which
     turns unrelated assertion failures into false alarms.
     """
-    src = _ui_src()
+    path = _source_path(name)
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
     m = re.search(rf"function {re.escape(name)}\b", src)
-    assert m, f"{name}() must exist in static/ui.js"
+    assert m, f"{name}() must exist in {path}"
     start = src.index("{", m.start())
     depth = 0
     for k in range(start, len(src)):

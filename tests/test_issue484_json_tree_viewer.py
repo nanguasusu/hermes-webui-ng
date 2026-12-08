@@ -23,7 +23,7 @@ import pytest
 
 
 REPO_ROOT = Path(__file__).parent.parent.resolve()
-UI_JS_PATH = REPO_ROOT / "static" / "ui.js"
+CODE_BLOCKS_JS_PATH = REPO_ROOT / "static" / "code-blocks.js"
 NODE = shutil.which("node")
 
 
@@ -43,12 +43,12 @@ class TestTreeRenderer:
         assert "lang==='json'||lang==='yaml'" in content
 
     def test_initTreeViews_function_exists(self):
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "function initTreeViews" in content
 
     def test_buildTreeDOM_function_exists(self):
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "function _buildTreeDOM(val, depth)" in content
 
@@ -68,14 +68,14 @@ class TestTreeRenderer:
 
     def test_tree_handles_all_value_types(self):
         """_buildTreeDOM should handle null, boolean, number, string, array, object."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         for cls in ("tree-null", "tree-bool", "tree-num", "tree-str", "tree-array", "tree-object"):
             assert cls in content, f"Missing type class: {cls}"
 
     def test_tree_collapse_support(self):
         """Tree nodes should be collapsible with collapsed/expanded states."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "tree-collapsed" in content
         assert "tree-collapsible" in content
@@ -83,19 +83,19 @@ class TestTreeRenderer:
 
     def test_tree_depth_auto_collapse(self):
         """Nested levels beyond depth 2 should be collapsed by default."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "depth>=2" in content
 
     def test_toggle_button_uses_i18n(self):
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "t('raw_view')" in content
         assert "t('tree_view')" in content
 
     def test_yaml_support_via_jsyaml(self):
         """YAML should be parsed via jsyaml if available."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "jsyaml" in content
 
@@ -105,7 +105,7 @@ class TestConfigurableDefaultView:
 
     def test_hardcoded_threshold_is_gone(self):
         """The original `lineCount>=10` hardcode must no longer drive the default."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "const showTree=lineCount>=10;" not in content, (
             "The hardcoded `const showTree=lineCount>=10;` must be replaced by the "
@@ -117,7 +117,7 @@ class TestConfigurableDefaultView:
         )
 
     def test_decision_helper_exists(self):
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "function _structuredCodeShowTree(mode,threshold,lineCount)" in content
         assert "function _structuredCodeMode(" in content
@@ -125,7 +125,7 @@ class TestConfigurableDefaultView:
 
     def test_all_three_modes_represented(self):
         """auto / on / off must all be handled in the renderer."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         start = content.find("function _structuredCodeShowTree")
         body = content[start:start + 400]
@@ -138,7 +138,7 @@ class TestConfigurableDefaultView:
 
     def test_default_threshold_fallback_is_10(self):
         """An invalid/missing threshold must fall back to 10 (original behavior)."""
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         thr_start = content.find("function _structuredCodeThreshold")
         thr_body = content[thr_start:thr_start + 300]
@@ -149,7 +149,7 @@ class TestConfigurableDefaultView:
         assert "1000" in thr_body, "threshold should be clamped to an upper bound"
 
     def test_renderer_uses_helper_for_decision(self):
-        with open("static/ui.js", "r", encoding="utf-8") as f:
+        with open(CODE_BLOCKS_JS_PATH, "r", encoding="utf-8") as f:
             content = f.read()
         assert "_structuredCodeShowTree(_structuredCodeMode(),_structuredCodeThreshold(),lineCount)" in content
 
@@ -163,7 +163,7 @@ class TestConfigurableDefaultView:
           - auto, threshold 10, count 10  => True
           - auto, invalid threshold       => fallback 10 (count 10 => True, 9 => False)
         """
-        src = UI_JS_PATH.read_text(encoding="utf-8")
+        src = CODE_BLOCKS_JS_PATH.read_text(encoding="utf-8")
         # Extract the brace-balanced body of _structuredCodeShowTree.
         marker = "function _structuredCodeShowTree("
         start = src.find(marker)

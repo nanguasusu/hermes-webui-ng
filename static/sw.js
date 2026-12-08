@@ -28,6 +28,7 @@ const SHELL_ASSETS = [
   './static/assistant_turn_anchors.js' + VQ,
   './static/a11y-helpers.js' + VQ,
   './static/ui.js' + VQ,
+  './static/code-blocks.js' + VQ,
   './static/messages.js' + VQ,
   './static/sessions.js' + VQ,
   './static/panels.js' + VQ,

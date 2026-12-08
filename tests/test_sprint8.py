@@ -108,7 +108,7 @@ def test_app_js_contains_clear_conversation(cleanup_test_sessions):
     assert "api/session/clear" in src
 
 def test_app_js_contains_highlight_code(cleanup_test_sessions):
-    with urllib.request.urlopen(BASE + "/static/ui.js", timeout=10) as r:
+    with urllib.request.urlopen(BASE + "/static/code-blocks.js", timeout=10) as r:
         src = r.read().decode()
     assert "highlightCode" in src
     assert "Prism" in src

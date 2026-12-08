@@ -84,7 +84,7 @@ class TestCodeCopyButton:
 
     def test_code_copy_uses_copyText(self):
         """Code copy button onclick must call _copyText."""
-        src = _src("ui.js")
+        src = _src("code-blocks.js")
         # Find addCopyButtons function
         m = re.search(r"function addCopyButtons", src)
         assert m, "addCopyButtons must exist"
@@ -102,7 +102,7 @@ class TestCodeCopyButton:
         appended to the sibling .pre-header, not inside <pre>, so the duplicate
         guard must check the header as well as the <pre>.
         """
-        src = _src("ui.js")
+        src = _src("code-blocks.js")
         m = re.search(r"function addCopyButtons", src)
         assert m, "addCopyButtons must exist"
         fn = src[m.start():m.start() + 1200]

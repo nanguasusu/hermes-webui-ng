@@ -76,6 +76,7 @@ actions. The topbar remains focused on conversation context and the workspace/fi
       index.html           HTML template
       style.css            All CSS incl. mobile responsive, themes + skins, KaTeX
       ui.js                DOM helpers, renderMd, tool cards, context indicator, file tree
+      code-blocks.js       Synchronous code highlighting, JSON/YAML Tree/Raw and copy controls
       workspace.js         File preview, file ops, git badge, central api() fetch wrapper
       sessions.js          Session CRUD, list rendering, collapsible groups, search, SSE sync
       messages.js          send(), SSE event handlers, approval/clarify, transcript, recovery
