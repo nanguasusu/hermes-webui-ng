@@ -4909,29 +4909,6 @@ async function copyLogsAll() {
 // Latest-request generation counter: an older /api/insights response that
 // resolves after a newer request must not overwrite the newer render.
 let _insightsReqToken = 0;
-const STATIC_MODEL_HEALTH_ROWS = [
-  {id:'openai/gpt-5.4-mini', provider:'OpenAI', inputCostPerM:0.25, outputCostPerM:2.00, replacement:'Default economical general-purpose model'},
-  {id:'openai/gpt-5.4', provider:'OpenAI', inputCostPerM:2.00, outputCostPerM:10.00, replacement:'Use for complex synthesis; fall back to Mini for routine turns'},
-  {id:'anthropic/claude-sonnet-4.5', provider:'Anthropic', inputCostPerM:3.00, outputCostPerM:15.00, replacement:'Strong coding and analysis option; use Mini for low-risk chat'},
-  {id:'google/gemini-2.5-pro', provider:'Google', inputCostPerM:1.25, outputCostPerM:10.00, replacement:'Long-context research option; use Flash for speed-sensitive work'},
-  {id:'google/gemini-2.5-flash', provider:'Google', inputCostPerM:0.30, outputCostPerM:2.50, replacement:'Low-latency replacement for lighter multimodal or research turns'},
-];
-
-function _renderModelHealthCost(row) {
-  const input = Number(row.inputCostPerM || 0);
-  const output = Number(row.outputCostPerM || 0);
-  return `$${input.toFixed(2)} / $${output.toFixed(2)}`;
-}
-
-function _renderStaticModelHealthTable() {
-  const rows = STATIC_MODEL_HEALTH_ROWS.map(row => `<div class="insights-table-row">
-    <span class="insights-model-name" title="${esc(row.id)}">${esc(row.id)}</span>
-    <span>${esc(row.provider)}</span>
-    <span>${esc(_renderModelHealthCost(row))}</span>
-    <span class="insights-model-health-replacement">${esc(row.replacement)}</span>
-  </div>`).join('');
-  return `<details class="insights-card insights-model-health-card"><summary><span class="insights-card-title">${esc(t('insights_model_health_title'))}</span></summary><div class="insights-table insights-model-health-table"><div class="insights-table-head"><span>${esc(t('insights_model_name'))}</span><span>${esc(t('insights_model_health_provider'))}</span><span>${esc(t('insights_model_health_cost_per_m'))}</span><span>${esc(t('insights_model_health_replacement'))}</span></div>${rows}</div></details>`;
-}
 
 async function loadInsights(animate) {
   const box = $('insightsContent');
@@ -4965,15 +4942,15 @@ async function loadInsights(animate) {
   // its own token; only the newest token may render.
   const reqToken = ++_insightsReqToken;
   try {
-    const [data, wikiStatus, skillUsage] = await Promise.all([
+    // The KPI window is the selector's range; the calendar heatmap is always a
+    // full year so its shape stays GitHub-like regardless of the selection.
+    const [data, heatData] = await Promise.all([
       api(`/api/insights?${qs.toString()}`),
-      api('/api/wiki/status').catch(err => ({status:'error', error: err.message || String(err)})),
-      api('/api/skills/usage').catch(() => ({usage:{}, skill_names:[], total_invocations:0, unique_skills_used:0})),
+      api('/api/insights?days=365').catch(() => ({ daily_tokens: [] })),
     ]);
     if (reqToken !== _insightsReqToken) return;
-    _renderInsights(data, box, wikiStatus, skillUsage);
-    if (typeof _syncSystemHealthMonitorVisibility === 'function') _syncSystemHealthMonitorVisibility();
-    if (typeof pollSystemHealth === 'function') void pollSystemHealth();
+    const heatRows = Array.isArray(heatData && heatData.daily_tokens) ? heatData.daily_tokens : [];
+    _renderInsights(data, box, heatRows);
   } catch(e) {
     if (reqToken !== _insightsReqToken) return;
     box.innerHTML = `<div style="color:var(--accent);font-size:12px">${esc(t('error_prefix') + e.message)}</div>`;
@@ -5300,7 +5277,237 @@ function _renderSkillUsage(d) {
   return `<div class="insights-card" id="skillUsageCard"><div class="insights-card-title">${esc(t('insights_skill_usage_title'))}</div><div class="skill-usage-grid" style="margin-bottom:8px"><div><span>${esc(t('insights_skill_usage_total'))}</span><strong>${totalInvocations.toLocaleString()}</strong></div><div><span>${esc(t('insights_skill_usage_skills_used'))}</span><strong>${uniqueUsed}/${skillNames.length}</strong></div></div><div class="insights-table skill-usage-table"><div class="insights-table-head"><span>${esc(t('insights_skill_usage_col_skill'))}</span><span>${esc(t('insights_skill_usage_col_uses'))}</span><span>${esc(t('insights_skill_usage_col_views'))}</span><span>${esc(t('insights_skill_usage_col_patches'))}</span><span>${esc(t('insights_skill_usage_col_share'))}</span></div>${rows}</div><div class="wiki-status-footer" style="margin-top:8px">${esc(t('insights_skill_usage_footer'))}</div></div>`;
 }
 
-function _renderInsights(d, box, wikiStatus, skillUsage) {
+// ── Insights calendar heatmap (GitHub-style, last 365 days) ──
+// One cell per day, five green levels by quantile, with 每天 / 每周 / 累计总量
+// modes. Kept independent of the KPI window so the grid keeps its year shape.
+const INSIGHTS_HEAT_RAMP = ['#f1eee8', '#dfece6', '#b9d8cb', '#8cbcab', '#5d9a85'];
+const INSIGHTS_HEAT_RAMP_DARK = ['#23261f', '#2b5545', '#3f7f68', '#5aa88c', '#85c9ad'];
+let _insightsHeatMode = 'day';
+let _insightsHeatRows = [];
+
+function _insightsHeatIso(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+function _insightsHeatParse(s) {
+  return new Date(s + 'T00:00:00');
+}
+
+// Millions → compact Chinese unit, e.g. 1.59 亿 / 6591 万.
+function _insightsFmtCn(millions) {
+  const v = Number(millions || 0);
+  if (v >= 100) return (v / 100).toFixed(2) + ' 亿';
+  if (v >= 1) return (v * 100).toFixed(0) + ' 万';
+  return (v * 1000).toFixed(0) + ' 千';
+}
+
+function _renderInsightsTrend(rows) {
+  const data = (Array.isArray(rows) ? rows : []).map(r => ({
+    label: r.label !== undefined ? String(r.label) : String(r.date || '').slice(5),
+    title: r.title || r.date || '',
+    m: (Number(r.input_tokens || 0) + Number(r.output_tokens || 0)) / 1e6,
+    sessions: Number(r.sessions || 0),
+  })).filter(d => d.label);
+  if (!data.length) {
+    return `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_daily_tokens'))}</div><div class="insights-empty">${esc(t('insights_no_usage_data'))}</div></div>`;
+  }
+  const W = 1000, H = 150, base = H - 6;
+  const max = Math.max(...data.map(d => d.m), 1);
+  const step = (W - 12) / data.length;
+  const barW = Math.max(step * 0.62, 2);
+  const labelEvery = Math.max(Math.ceil(data.length / 7), 1);
+  const labels = data.map((d, i) => (i === 0 || i === data.length - 1 || i % labelEvery === 0)
+    ? `<text x="${(6 + i * step + step / 2).toFixed(1)}" y="${H + 10}" font-size="9.5" fill="currentColor" opacity=".55" text-anchor="middle">${esc(d.label)}</text>`
+    : '').join('');
+  const bars = data.map((d, i) => {
+    const h = Math.max((d.m / max) * (H - 22), d.m > 0 ? 1.5 : 0);
+    const x = 6 + i * step + (step - barW) / 2;
+    const r = Math.min(barW / 2, 3).toFixed(1);
+    return `<rect class="bar" data-d="${esc(d.title)}" data-m="${d.m.toFixed(3)}" data-s="${d.sessions}" x="${x.toFixed(1)}" y="${(base - h).toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="${r}" ry="${r}"><title>${esc(`${d.title} · ${d.m.toFixed(1)}M 令牌 · ${d.sessions} 会话`)}</title></rect>`;
+  }).join('');
+  return `<div class="insights-card insights-trend">
+      <div class="insights-card-title">${esc(t('insights_daily_tokens'))} <span class="insights-hint">${esc(t('insights_input_tokens') + ' + ' + t('insights_output_tokens') + ' · M')}</span></div>
+      <div class="insights-trend-chart">
+        <svg viewBox="0 0 ${W} ${H + 14}" width="100%" preserveAspectRatio="none" aria-hidden="true">
+          <line class="axis" x1="0" y1="${base}" x2="${W}" y2="${base}"/>
+          ${bars}${labels}
+        </svg>
+      </div>
+      <div class="insights-heat-tip" id="insightsTrendTip"></div>
+    </div>`;
+}
+
+// Instant dark bubble on the daily histogram — the native <title> tooltip is
+// too slow to be useful when scanning bars.
+function _initInsightsTrend() {
+  const card = document.querySelector('.insights-trend');
+  if (!card || card.dataset.tipBound) return;
+  card.dataset.tipBound = '1';
+  const tip = card.querySelector('#insightsTrendTip');
+  if (!tip) return;
+  const show = (bar, clientX) => {
+    const m = Number(bar.dataset.m || 0);
+    const raw = String(bar.dataset.d || '');
+    const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    const d = iso ? `${Number(iso[2])}月${Number(iso[3])}日` : raw;
+    tip.innerHTML = `<div class="insights-heat-tip-date">${esc(d)}</div><div><b>${m > 0 ? _insightsFmtCn(m) : '无使用'}</b>${m > 0 ? ` 个 Token <span>· ${esc(bar.dataset.s || '0')} 会话</span>` : ''}</div>`;
+    const cr = card.getBoundingClientRect();
+    const br = bar.getBoundingClientRect();
+    tip.style.left = (clientX - cr.left) + 'px';
+    tip.style.top = (br.top - cr.top - 6) + 'px';
+    tip.classList.add('on');
+  };
+  card.addEventListener('mouseover', e => {
+    const bar = e.target.closest('rect.bar');
+    if (bar) show(bar, e.clientX);
+  });
+  card.addEventListener('mousemove', e => {
+    const bar = e.target.closest('rect.bar');
+    if (bar) show(bar, e.clientX);
+  });
+  card.addEventListener('mouseleave', () => tip.classList.remove('on'));
+}
+
+function _renderInsightsHeatmap() {
+  return `<div class="insights-card insights-heatmap" id="insightsHeatmap">
+      <div class="insights-heat-head">
+        <div class="insights-card-title">Token 活动</div>
+        <div class="insights-seg" id="insightsHeatSeg" role="group" aria-label="热力图口径">
+          <button type="button" data-mode="day">每天</button>
+          <button type="button" data-mode="week">每周</button>
+          <button type="button" data-mode="total">累计总量</button>
+        </div>
+      </div>
+      <div class="insights-heat-body" id="insightsHeatBody"></div>
+      <div class="insights-heat-legend" id="insightsHeatLegend"></div>
+      <div class="insights-heat-tip" id="insightsHeatTip"></div>
+    </div>`;
+}
+
+function _initInsightsHeatmap(rows) {
+  _insightsHeatRows = (Array.isArray(rows) ? rows : []).map(r => ({
+    date: String((r && r.date) || '').slice(0, 10),
+    v: (Number(r && r.input_tokens || 0) + Number(r && r.output_tokens || 0)) / 1e6,
+  })).filter(r => r.date).sort((a, b) => a.date < b.date ? -1 : 1);
+
+  const seg = document.getElementById('insightsHeatSeg');
+  if (seg) {
+    seg.querySelectorAll('button').forEach(b => {
+      b.classList.toggle('on', b.dataset.mode === _insightsHeatMode);
+      b.addEventListener('click', () => {
+        _insightsHeatMode = b.dataset.mode || 'day';
+        seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+        _paintInsightsHeat();
+      });
+    });
+  }
+  _paintInsightsHeat();
+}
+
+function _paintInsightsHeat() {
+  const body = document.getElementById('insightsHeatBody');
+  if (!body) return;
+  const rows = _insightsHeatRows;
+  if (!rows.length) {
+    body.innerHTML = `<div class="insights-empty">${esc(t('insights_no_usage_data'))}</div>`;
+    return;
+  }
+  const byDate = new Map(rows.map(r => [r.date, r.v]));
+  const first = _insightsHeatParse(rows[0].date);
+  const last = _insightsHeatParse(rows[rows.length - 1].date);
+  const gridStart = new Date(first);
+  gridStart.setDate(gridStart.getDate() - ((gridStart.getDay() + 6) % 7)); // align to Monday
+  const weeks = [];
+  for (let cur = new Date(gridStart); cur <= last; cur.setDate(cur.getDate() + 7)) {
+    const col = [];
+    for (let i = 0; i < 7; i++) { const d = new Date(cur); d.setDate(cur.getDate() + i); col.push(d); }
+    weeks.push(col);
+  }
+
+  const weekSum = new Map();
+  weeks.forEach(col => {
+    const sum = col.reduce((a, d) => a + (byDate.get(_insightsHeatIso(d)) || 0), 0);
+    col.forEach(d => weekSum.set(_insightsHeatIso(d), sum));
+  });
+  const cum = new Map();
+  let acc = 0;
+  rows.forEach(r => { acc += r.v; cum.set(r.date, acc); });
+
+  const valueFor = d => {
+    const k = _insightsHeatIso(d);
+    if (_insightsHeatMode === 'week') return weekSum.get(k) || 0;
+    if (_insightsHeatMode === 'total') return cum.get(k) || 0;
+    return byDate.get(k) || 0;
+  };
+
+  // Quantile thresholds so the ramp fits the data instead of a fixed scale.
+  const vals = [];
+  weeks.forEach(col => col.forEach(d => {
+    if (d < first || d > last) return;
+    const v = valueFor(d);
+    if (v > 0) vals.push(v);
+  }));
+  vals.sort((a, b) => a - b);
+  const q = p => vals.length ? vals[Math.min(vals.length - 1, Math.floor(p * (vals.length - 1)))] : 0;
+  const th = [q(.3), q(.55), q(.78), q(.93)];
+  const ramp = document.documentElement.classList.contains('dark') ? INSIGHTS_HEAT_RAMP_DARK : INSIGHTS_HEAT_RAMP;
+  const color = v => {
+    if (!(v > 0)) return ramp[0];
+    if (v <= th[0]) return ramp[1];
+    if (v <= th[1]) return ramp[2];
+    if (v <= th[2]) return ramp[3];
+    return ramp[4];
+  };
+
+  let cells = '';
+  weeks.forEach(col => col.forEach(d => {
+    if (d < first || d > last) { cells += '<i data-empty></i>'; return; }
+    const v = valueFor(d);
+    cells += `<i style="background:${color(v)}" data-d="${_insightsHeatIso(d)}" data-v="${v.toFixed(3)}"></i>`;
+  }));
+
+  let months = '';
+  let prevMonth = -1;
+  const starts = [];
+  weeks.forEach((col, ci) => {
+    const m = col[0].getMonth();
+    if (m !== prevMonth) { starts.push([ci, m]); prevMonth = m; }
+  });
+  starts.forEach(([ci, m], i) => {
+    const next = i + 1 < starts.length ? starts[i + 1][0] : weeks.length;
+    months += `<span style="grid-column:${ci + 1} / ${next + 1}">${m + 1}月</span>`;
+  });
+
+  body.innerHTML = `
+    <div class="insights-heat-grid" style="grid-template-columns:repeat(${weeks.length},minmax(0,1fr))">${cells}</div>
+    <div class="insights-heat-months" style="grid-template-columns:repeat(${weeks.length},minmax(0,1fr))">${months}</div>`;
+
+  const legend = document.getElementById('insightsHeatLegend');
+  if (legend) {
+    legend.innerHTML = `<span>少</span>${ramp.map(c => `<i style="background:${c}"></i>`).join('')}<span>多</span>`;
+  }
+
+  const card = document.getElementById('insightsHeatmap');
+  const tip = document.getElementById('insightsHeatTip');
+  if (!card || !tip) return;
+  body.onmouseover = e => {
+    const cell = e.target.closest('i[data-d]');
+    if (!cell) return;
+    const d = _insightsHeatParse(cell.dataset.d);
+    const v = Number(cell.dataset.v || 0);
+    const suffix = _insightsHeatMode === 'week' ? '（该周合计）' : _insightsHeatMode === 'total' ? '（累计）' : '';
+    tip.innerHTML = `<div class="insights-heat-tip-date">${d.getMonth() + 1}月${d.getDate()}日</div>` +
+      `<div><b>${v > 0 ? _insightsFmtCn(v) : '无使用'}</b>${v > 0 ? ` 个 Token <span>${suffix}</span>` : ''}</div>`;
+    const r = cell.getBoundingClientRect();
+    const cr = card.getBoundingClientRect();
+    tip.style.left = (r.left - cr.left + r.width / 2) + 'px';
+    tip.style.top = (r.top - cr.top - 6) + 'px';
+    tip.classList.add('on');
+  };
+  body.onmouseleave = () => tip.classList.remove('on');
+}
+
+function _renderInsights(d, box, heatRows) {
   const fmtNum = n => Number(n || 0).toLocaleString();
   const fmtCost = c => {
     const value = Number(c || 0);
@@ -5311,90 +5518,67 @@ function _renderInsights(d, box, wikiStatus, skillUsage) {
     return value >= 1e6 ? (value/1e6).toFixed(1) + 'M' : value >= 1e3 ? (value/1e3).toFixed(1) + 'K' : fmtNum(value);
   };
 
-  // Overview cards
+  // Overview strip — cache hit is the headline number for token spend, so it
+  // replaces the always-empty cost card.
+  const cachePct = (d.total_cache_hit_percent === null || d.total_cache_hit_percent === undefined)
+    ? '—' : Number(d.total_cache_hit_percent) + '%';
   const overviewCards = [
-    { label: t('insights_sessions'), value: fmtNum(d.total_sessions), icon: li('message-square', 18) },
-    { label: t('insights_messages'), value: fmtNum(d.total_messages), icon: li('hash', 18) },
-    { label: t('insights_tokens'), value: fmtTokens(d.total_tokens), icon: li('cpu', 18) },
-    { label: t('insights_cost'), value: fmtCost(d.total_cost), icon: li('dollar-sign', 18) },
+    { label: t('insights_sessions'), value: fmtNum(d.total_sessions), hint: `${d.period_days || 30} 天` },
+    { label: t('insights_messages'), value: fmtNum(d.total_messages), hint: d.total_sessions ? Math.round(d.total_messages / d.total_sessions) + ' / 会话' : '' },
+    { label: t('insights_tokens'), value: fmtTokens(d.total_tokens), hint: `${t('insights_input_tokens')} ${fmtTokens(d.total_input_tokens)} · ${t('insights_output_tokens')} ${fmtTokens(d.total_output_tokens)}` },
+    { label: t('insights_cache_hit'), value: cachePct, hint: `${fmtTokens(d.total_cache_read_tokens)} 来自缓存` },
   ];
 
-  // Daily token trend — bucket long ranges to avoid horizontal overflow
+  // Daily token trend — a single filled area (input+output per bucket) reads
+  // better than the old stacked bars, where the 0.5% output slice vanished.
   const dailyTokens = Array.isArray(d.daily_tokens) ? d.daily_tokens : [];
-  const chartRows = _bucketDailyTokensForChart(dailyTokens);
-  let dailyHtml = '';
-  if (chartRows.length) {
-    const maxDailyTokens = Math.max(...chartRows.map(r => Number(r.input_tokens || 0) + Number(r.output_tokens || 0)), 1);
-    const labelEvery = Math.max(Math.ceil(chartRows.length / 7), 1);
-    dailyHtml = `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_daily_tokens'))}</div><div class="insights-daily-token-chart">` +
-      chartRows.map((r, idx) => {
-        const input = Number(r.input_tokens || 0);
-        const output = Number(r.output_tokens || 0);
-        const inputPct = Math.max((input / maxDailyTokens) * 100, input ? 2 : 0).toFixed(1);
-        const outputPct = Math.max((output / maxDailyTokens) * 100, output ? 2 : 0).toFixed(1);
-        const showLabel = idx === 0 || idx === chartRows.length - 1 || idx % labelEvery === 0;
-        const titleDate = r.title || r.date;
-        const cacheRead = Number(r.cache_read_tokens || 0);
-        // Daily cache hit rate: reads over the full prompt total. The server
-        // already counts cache reads and writes inside input_tokens.
-        const cacheDenom = input;
-        const cacheStr = (cacheRead > 0 && cacheDenom > 0)
-          ? ` · ${Math.min(100, Math.round((cacheRead / cacheDenom) * 100))}% ${t('insights_model_cache')}`
-          : '';
-        const title = `${titleDate} · ${fmtTokens(input)} ${t('insights_input_tokens')} · ${fmtTokens(output)} ${t('insights_output_tokens')}${cacheStr} · ${fmtCost(r.cost)} · ${fmtNum(r.sessions)} ${t('insights_sessions')}`;
-        const labelText = r.label !== undefined ? r.label : String(r.date).slice(5);
-        return `<div class="insights-daily-bar" title="${esc(title)}"><div class="insights-daily-stack" aria-label="${esc(title)}"><div class="insights-daily-bar-output" style="height:${outputPct}%"></div><div class="insights-daily-bar-input" style="height:${inputPct}%"></div></div><span>${showLabel ? esc(labelText) : ''}</span></div>`;
-      }).join('') +
-      `</div><div class="insights-daily-legend"><span><i class="insights-daily-legend-input"></i>${esc(t('insights_input_tokens'))}</span><span><i class="insights-daily-legend-output"></i>${esc(t('insights_output_tokens'))}</span></div></div>`;
-  } else {
-    dailyHtml = `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_daily_tokens'))}</div><div class="insights-empty">${esc(t('insights_no_usage_data'))}</div></div>`;
-  }
+  const dailyHtml = _renderInsightsTrend(_bucketDailyTokensForChart(dailyTokens));
 
-  // Models table
+  // Model mix — a donut reads the 90/5/4 split faster than a table, and the
+  // legend keeps the exact numbers one glance away.
+  const PIE_COLORS = ['#6f9f96', '#a3c6be', '#c7dcd6', '#e0d8c6', '#d2b295', '#bdb4a6'];
+  const pieRows = (Array.isArray(d.models) ? d.models : [])
+    .filter(m => Number(m.total_tokens || 0) > 0)
+    .sort((a, b) => Number(b.total_tokens || 0) - Number(a.total_tokens || 0));
   let modelsHtml = '';
-  if (d.models && d.models.length) {
-    modelsHtml = `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_models'))}</div><div class="insights-table insights-model-table"><div class="insights-table-head"><span>${esc(t('insights_model_name'))}</span><span>${esc(t('insights_model_sessions'))}</span><span>${esc(t('insights_model_tokens'))}</span><span title="${esc(t('insights_cache_hit'))}">${esc(t('insights_model_cache'))}</span><span>${esc(t('insights_model_cost'))}</span><span>${esc(t('insights_model_share'))}</span></div>` +
-      d.models.map(m => {
-        const share = Number(m.cost_share || m.token_share || m.session_share || 0);
-        const title = `${m.model} · ${fmtTokens(m.input_tokens)} ${t('insights_input_tokens')} · ${fmtTokens(m.output_tokens)} ${t('insights_output_tokens')}`;
-        const cachePct = (m.cache_hit_percent === null || m.cache_hit_percent === undefined) ? null : Number(m.cache_hit_percent);
-        const cacheCell = cachePct === null
-          ? '<span class="insights-model-cache insights-model-cache-empty">—</span>'
-          : `<span class="insights-model-cache" title="${esc(t('insights_cache_hit'))}: ${fmtTokens(m.cache_read_tokens || 0)}">${cachePct}%</span>`;
-        return `<div class="insights-table-row"><span class="insights-model-name" title="${esc(m.model)}">${esc(m.model)}</span><span>${fmtNum(m.sessions)}</span><span class="insights-model-tokens" title="${esc(title)}">${fmtTokens(m.total_tokens || 0)}</span>${cacheCell}<span class="insights-model-cost">${fmtCost(m.cost)}</span><span>${share}%</span></div>`;
-      }).join('') +
-      `</div></div>`;
+  if (pieRows.length) {
+    const rows = pieRows;
+    const totalTok = rows.reduce((sum, m) => sum + Number(m.total_tokens || 0), 0);
+    const top = rows.slice(0, 5);
+    const restTok = rows.slice(5).reduce((sum, m) => sum + Number(m.total_tokens || 0), 0);
+    if (restTok > 0) top.push({ model: '其他', total_tokens: restTok });
+    const C = 2 * Math.PI * 58;
+    let acc = 0;
+    const slices = top.map((m, i) => {
+      const v = Number(m.total_tokens || 0);
+      const frac = totalTok ? v / totalTok : 0;
+      const len = frac * C;
+      const dash = `${len.toFixed(2)} ${(C - len).toFixed(2)}`;
+      const off = (-acc * C).toFixed(2);
+      acc += frac;
+      const color = PIE_COLORS[i % PIE_COLORS.length];
+      return `<circle class="slice" cx="80" cy="80" r="58" fill="none" stroke="${color}" stroke-width="20" stroke-dasharray="${dash}" stroke-dashoffset="${off}"><title>${esc(m.model)} · ${fmtTokens(v)} · ${(frac * 100).toFixed(0)}%</title></circle>`;
+    }).join('');
+    const legend = top.map((m, i) => {
+      const v = Number(m.total_tokens || 0);
+      const share = totalTok ? Math.round((v / totalTok) * 100) : 0;
+      const cache = (m.cache_hit_percent === null || m.cache_hit_percent === undefined) ? null : Number(m.cache_hit_percent);
+      const tip = `${t('insights_model_cache')}: ${cache === null ? '—' : cache + '%'} · ${t('insights_model_sessions')}: ${Number(m.sessions || 0)}`;
+      return `<div class="insights-pie-row" title="${esc(tip)}"><i style="background:${PIE_COLORS[i % PIE_COLORS.length]}"></i><span class="nm" title="${esc(m.model)}">${esc(m.model)}</span><span class="vl">${fmtTokens(v)}</span><span class="sh">${share}%</span></div>`;
+    }).join('');
+    modelsHtml = `<div class="insights-card insights-models">
+        <div class="insights-card-title">${esc(t('insights_models'))} <span class="insights-hint">${esc(t('insights_model_tokens') + ' · ' + t('insights_model_share'))}</span></div>
+        <div class="insights-model-pie">
+          <div class="insights-pie-wrap">
+            <svg viewBox="0 0 160 160" aria-hidden="true"><g transform="rotate(-90 80 80)">${slices}</g></svg>
+            <div class="insights-pie-center"><b>${fmtTokens(totalTok)}</b><span>${esc(t('insights_total'))}</span></div>
+          </div>
+          <div class="insights-pie-legend">${legend}</div>
+        </div>
+      </div>`;
   } else {
     modelsHtml = `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_models'))}</div><div class="insights-empty">${esc(t('insights_no_usage_data'))}</div></div>`;
   }
-  const modelHealthHtml = _renderStaticModelHealthTable();
-
-  // Activity by day of week
-  let dowHtml = '';
-  if (d.activity_by_day) {
-    const maxDow = Math.max(...d.activity_by_day.map(x => x.sessions), 1);
-    dowHtml = `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_activity_by_day'))}</div><div class="insights-bars">` +
-      d.activity_by_day.map(r => {
-        const pct = (r.sessions / maxDow * 100).toFixed(0);
-        return `<div class="insights-bar-row"><span class="insights-bar-label">${r.day}</span><div class="insights-bar-track"><div class="insights-bar-fill" style="width:${pct}%"></div></div><span class="insights-bar-value">${r.sessions}</span></div>`;
-      }).join('') +
-      `</div></div>`;
-  }
-
-  // Activity by hour
-  let hodHtml = '';
-  if (d.activity_by_hour) {
-    const maxHod = Math.max(...d.activity_by_hour.map(x => x.sessions), 1);
-    const peakHour = d.activity_by_hour.reduce((a, b) => b.sessions > a.sessions ? b : a, {hour:0,sessions:0});
-    hodHtml = `<div class="insights-card"><div class="insights-card-title">${esc(t('insights_activity_by_hour'))} <span style="font-weight:400;font-size:11px;color:var(--muted)">${esc(t('insights_peak_hour').replace('{hour}', peakHour.hour + ':00'))}</span></div><div class="insights-bars">` +
-      d.activity_by_hour.map(r => {
-        const pct = (r.sessions / maxHod * 100).toFixed(0);
-        const isPeak = r.hour === peakHour.hour && peakHour.sessions > 0;
-        return `<div class="insights-bar-row"><span class="insights-bar-label">${String(r.hour).padStart(2,'0')}</span><div class="insights-bar-track"><div class="insights-bar-fill${isPeak ? ' insights-bar-peak' : ''}" style="width:${pct}%"></div></div><span class="insights-bar-value">${r.sessions}</span></div>`;
-      }).join('') +
-      `</div></div>`;
-  }
-
   // Token breakdown
   const tokenCards = `
     <div class="insights-card">
@@ -5448,22 +5632,18 @@ function _renderInsights(d, box, wikiStatus, skillUsage) {
     ? (effStart && effEnd ? t('insights_footer_range').replace('{start}', effStart).replace('{end}', effEnd) : t('insights_footer').replace('{days}', d.period_days))
     : t('insights_footer').replace('{days}', d.period_days);
     box.innerHTML = `
-      ${_renderSystemHealthPanel()}
-      ${_renderLlmWikiStatus(wikiStatus)}
-      ${_renderSkillUsage(skillUsage)}
-      <div class="insights-grid">
-        ${overviewCards.map(c => `<div class="insights-stat"><div class="insights-stat-icon">${c.icon}</div><div class="insights-stat-info"><div class="insights-stat-value">${c.value}</div><div class="insights-stat-label">${esc(c.label)}</div></div></div>`).join('')}
+      <div class="insights-kpis">
+        ${overviewCards.map(c => `<div class="insights-kpi"><div class="insights-kpi-label">${esc(c.label)}</div><div class="insights-kpi-value num">${esc(String(c.value))}</div><div class="insights-kpi-hint">${esc(c.hint || '')}</div></div>`).join('')}
       </div>
       ${dailyHtml}
-      ${modelHealthHtml}
-      <div class="insights-row insights-usage-grid">
-        ${tokenCards}
+      ${_renderInsightsHeatmap()}
+      <div class="insights-bottom">
         ${modelsHtml}
+        ${tokenCards}
       </div>
-      ${dowHtml}
-      ${hodHtml}
-      <div style="text-align:center;color:var(--muted);font-size:10px;margin-top:12px;opacity:.6">${esc(rangeLabel)}</div>
-    `;
+      <div class="insights-footer">${esc(rangeLabel)}</div>`;
+    _initInsightsHeatmap(heatRows);
+    _initInsightsTrend();
 }
 
 async function clearConversation() {

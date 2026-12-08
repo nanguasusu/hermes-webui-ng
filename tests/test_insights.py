@@ -1328,13 +1328,15 @@ def test_insights_model_breakdown_tracks_tokens_cost_and_shares(monkeypatch, tmp
 def test_insights_frontend_renders_daily_token_chart_and_model_usage_table():
     assert "daily_tokens" in PANELS_JS
     assert "insights_daily_tokens" in PANELS_JS
-    assert "insights-daily-token-chart" in PANELS_JS
-    assert "insights-daily-bar-input" in PANELS_JS
-    assert "insights-daily-bar-output" in PANELS_JS
+    # Filled-area trend + GitHub-style calendar heatmap replaced the old bars.
+    assert "insights-trend-chart" in PANELS_JS
+    assert "insights-heat-grid" in PANELS_JS
+    assert "insightsHeatSeg" in PANELS_JS
     assert "insights_model_tokens" in PANELS_JS
     assert "insights_model_cache" in PANELS_JS
     assert "insights_cache_hit" in PANELS_JS
-    assert "insights_model_cost" in PANELS_JS
+    # Cost column is gone: every model reports N/A, so it only widened the table.
+    assert "insights-model-cost" not in PANELS_JS
     assert "insights_model_share" in PANELS_JS
     assert "insights_model_team" not in PANELS_JS
     assert "m.profile || m.team" not in PANELS_JS
@@ -1685,7 +1687,7 @@ def test_insights_render_loop_uses_bucket_helper():
     daily_section = src[daily_section_start:daily_section_end]
 
     assert '_bucketDailyTokensForChart' in daily_section, '_bucketDailyTokensForChart must be called in the render loop'
-    assert 'const chartRows' in daily_section, 'chartRows variable must be used instead of dailyTokens.map directly'
+    assert '_renderInsightsTrend(' in daily_section, 'the trend SVG must render the bucketed rows'
 
 
 def test_insights_css_chart_shrink_safe():
@@ -1698,29 +1700,19 @@ def test_insights_css_chart_shrink_safe():
 
 
 def test_insights_mobile_layout_stacks_usage_grid():
-    # Regression test for issue #2104: Token Breakdown + Models should
-    # stack on mobile instead of being side-by-side causing horizontal overflow
-    assert 'insights-usage-grid' in PANELS_JS
-    # Scoped mobile breakpoint that forces single-column layout
-    assert '@media (max-width: 640px)' in STYLE_CSS
-    assert '.insights-usage-grid' in STYLE_CSS
-    assert 'grid-template-columns: 1fr' in STYLE_CSS
+    # Token Breakdown + Models stack on mobile instead of overflowing sideways.
+    assert 'insights-bottom' in PANELS_JS
+    assert '@media (max-width:760px)' in STYLE_CSS
+    assert '.insights-bottom' in STYLE_CSS
+    assert 'grid-template-columns:1fr' in STYLE_CSS
 
 
 def test_insights_mobile_models_table_has_contained_overflow():
-    # Regression test for issue #2104: Models table should have contained
-    # horizontal scrolling instead of pushing the whole page off-screen
-    assert 'insights-model-table' in PANELS_JS
-    # The mobile rule should include overflow-x handling for the models card/table
-    # Search for the specific mobile rule that contains insights-usage-grid
-    insights_mobile = '/* ── Mobile layout for Token Breakdown + Models'
-    assert insights_mobile in STYLE_CSS, 'Issue #2104 mobile rules should exist in CSS'
-    # Get the block from our specific mobile section to the next section comment
-    section_start = STYLE_CSS.find(insights_mobile)
-    section_end = STYLE_CSS.find('/* ── Checkpoints', section_start)
-    section_block = STYLE_CSS[section_start:section_end]
-    assert 'overflow-x' in section_block, 'Mobile rule should include overflow-x handling'
-    assert 'insights-model-table' in section_block or 'insights-card' in section_block
+    # The model breakdown is a donut + legend now; on narrow widths it stacks
+    # instead of squeezing a wide table past the scrollport.
+    assert 'insights-model-pie' in PANELS_JS
+    assert 'flex-direction:column;align-items:stretch' in STYLE_CSS, \
+        'the pie + legend must stack on mobile'
 
 
 def test_insights_usage_grid_desktop_split_favors_models():
@@ -2195,7 +2187,8 @@ def test_insights_range_keys_are_localized_at_runtime():
 
     assert out["en"]["vals"] == ["Custom range…", "Start date", "End date"]
     non_english = sorted(l for l in out if l != "en")
-    assert len(non_english) == 14, f"expected 14 non-English locales, got {non_english}"
+    # This fork keeps only en + zh (the other locale bundles were archived).
+    assert non_english == ["zh"], f"expected only zh alongside en, got {non_english}"
     english = out["en"]["vals"]
     for loc in non_english:
         assert out[loc]["lang"], f"{loc} did not resolve a document lang (setLocale failed)"
@@ -2832,7 +2825,8 @@ def test_insights_range_fallback_note_is_localized_at_runtime():
     assert proc.returncode == 0, f"node harness failed:\n{proc.stdout}\n{proc.stderr}"
     out = json.loads(proc.stdout.strip().splitlines()[-1])
 
-    assert len(out) == 15, sorted(out)
+    # Only en + zh ship in this fork.
+    assert sorted(out) == ["en", "zh"], sorted(out)
     english = out["en"]["val"]
     assert english == "That range isn\u2019t available. Showing the last {days} days."
     for loc in sorted(l for l in out if l != "en"):

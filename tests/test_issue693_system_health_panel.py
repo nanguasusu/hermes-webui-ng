@@ -265,27 +265,6 @@ def test_system_health_route_returns_only_sanitized_payload(monkeypatch):
     payload = handler.json_body()
     assert payload["cpu"]["percent"] == 12.0
     assert set(payload) == {"status", "available", "checked_at", "cpu", "memory", "disk", "errors"}
-
-
-def test_system_health_panel_markup_and_styles_live_under_insights_not_top_chrome():
-    top_shell = INDEX_HTML[: INDEX_HTML.index('<div class="layout">')]
-    assert 'id="systemHealthPanel"' not in top_shell
-    assert 'aria-label="Host resource health"' not in top_shell
-    assert 'function _renderSystemHealthPanel()' in PANELS_JS
-    assert 'id="systemHealthPanel"' in PANELS_JS
-    assert 'aria-label="Host resource health"' in PANELS_JS
-    assert 'System health' in PANELS_JS
-    assert 'Current VPS resource usage' in PANELS_JS
-    assert PANELS_JS.index('_renderSystemHealthPanel()') < PANELS_JS.index('_renderLlmWikiStatus(wikiStatus)')
-    assert 'data-system-health-metric="cpu"' in PANELS_JS
-    assert 'data-system-health-metric="memory"' in PANELS_JS
-    assert 'data-system-health-metric="disk"' in PANELS_JS
-    assert ".system-health-panel.insights-card" in STYLE_CSS
-    assert ".system-health-bar-fill" in STYLE_CSS
-    assert ".system-health-panel.unavailable" in STYLE_CSS
-    assert "@media(max-width:640px)" in STYLE_CSS and ".system-health-panel.insights-card" in STYLE_CSS
-
-
 def test_system_health_frontend_polls_visible_and_renders_progress_labels():
     assert "const SYSTEM_HEALTH_INTERVAL_MS=5000" in UI_JS
     assert "api('/api/system/health',{timeoutToast:false})" in UI_JS
