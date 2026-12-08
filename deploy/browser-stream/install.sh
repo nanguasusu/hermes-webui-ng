@@ -8,13 +8,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 ETC=/etc/hermes-browser-proxy
 UNIT_DIR=/etc/systemd/system
-SERVICES=(xvfb99 selkies-screen hermes-browser-proxy hermes-browser-mode)
+SERVICES=(xvfb99 selkies-screen hermes-browser-proxy)
 
 die() { printf '错误: %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "请用 root 运行：sudo $0"
 [[ -f /etc/selkies/hermes-password ]] || die "缺少 /etc/selkies/hermes-password（Selkies basic auth 口令）"
-[[ -x /usr/bin/node ]] || die "缺少 /usr/bin/node（设备模式控制器运行时要）"
 [[ -x /usr/sbin/nginx ]] || die "缺少 /usr/sbin/nginx"
 [[ -x /usr/bin/Xvfb ]] || die "缺少 /usr/bin/Xvfb"
 [[ -x /usr/bin/google-chrome ]] || die "缺少 Google Chrome"
@@ -48,14 +47,26 @@ install -d -m 0755 "$ETC"
 sync_file "$HERE/nginx.conf"       "$ETC/nginx.conf"       0644 nginx.conf
 sync_file "$HERE/auth.js"          "$ETC/auth.js"          0644 auth.js
 sync_file "$HERE/upstream-auth.py" "$ETC/upstream-auth.py" 0644 upstream-auth.py
-# 控制器唯一源在仓库 scripts/，这里只负责安装，不要在 /etc 里改。
-sync_file "$REPO/scripts/browser-mobile-mode.mjs" "$ETC/mobile-mode.mjs" 0644 mobile-mode.mjs
+
+# 手机版控制器已下线：清理旧版安装残留（幂等）。
+legacy_removed=0
+if [[ -e $ETC/mobile-mode.mjs ]]; then
+  rm -f "$ETC/mobile-mode.mjs"
+  printf '  - 清理 mobile-mode.mjs\n'
+  legacy_removed=1
+fi
+if [[ -e $UNIT_DIR/hermes-browser-mode.service ]]; then
+  systemctl disable --now hermes-browser-mode >/dev/null 2>&1 || true
+  rm -f "$UNIT_DIR/hermes-browser-mode.service"
+  printf '  - 清理 hermes-browser-mode.service\n'
+  legacy_removed=1
+fi
 
 for svc in "${SERVICES[@]}"; do
   sync_file "$HERE/systemd/$svc.service" "$UNIT_DIR/$svc.service" 0644 "$svc.service"
 done
 
-if (( ${#CHANGED[@]} == 0 )); then
+if (( ${#CHANGED[@]} == 0 && !legacy_removed )); then
   echo "已是最新，没有重启任何服务。"
   exit 0
 fi
@@ -69,11 +80,9 @@ done
 has nginx.conf && systemctl reload hermes-browser-proxy
 has auth.js && systemctl reload hermes-browser-proxy
 has upstream-auth.py && systemctl restart hermes-browser-proxy
-has mobile-mode.mjs && systemctl restart hermes-browser-mode
 has xvfb99.service && systemctl restart xvfb99
 has chrome-me.service && systemctl restart chrome-me
 has selkies-screen.service && systemctl restart selkies-screen
 has hermes-browser-proxy.service && systemctl restart hermes-browser-proxy
-has hermes-browser-mode.service && systemctl restart hermes-browser-mode
 
 echo "完成。验证：$HERE/check.sh"

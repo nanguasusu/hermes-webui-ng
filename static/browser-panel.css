@@ -115,6 +115,19 @@
   pointer-events: none;
 }
 
+.browser-panel-stage.is-live .browser-panel-placeholder { display: none; }
+
+/* 全屏 + 横屏：整块画面按 cover 缩放居中，裁掉多余边而不是留黑边。 */
+.browser-panel-stage.is-cover .browser-panel-frame {
+  inset: 50% auto auto 50%;
+  width: var(--cover-w);
+  height: var(--cover-h);
+  margin-left: calc(var(--cover-w) / -2);
+  margin-top: calc(var(--cover-h) / -2);
+  transform: scale(var(--cover-scale));
+  transform-origin: center;
+}
+
 .browser-panel-frame {
   position: absolute;
   inset: 0;
@@ -122,18 +135,6 @@
   height: 100%;
   border: 0;
   background: var(--sidebar);
-  visibility: hidden;
-}
-
-.browser-panel-stage.is-cropped .browser-panel-placeholder { display: none; }
-
-.browser-panel-stage.is-cropped .browser-panel-frame {
-  visibility: visible;
-  width: var(--stream-width);
-  height: var(--stream-height);
-  clip-path: inset(var(--stream-inset));
-  transform: translate(var(--stream-offset)) scale(var(--stream-scale));
-  transform-origin: top left;
 }
 
 .browser-panel-resize {
@@ -151,6 +152,18 @@
 
 .browser-panel.is-resizing .browser-panel-frame { pointer-events: none; }
 .browser-panel.is-fullscreen { position: fixed; inset: 0; z-index: 1100; border: 0; }
+/* 全屏时 bar 悬浮在画面上方，不占布局；3 秒后淡到半透明，几乎不挡画面。 */
+.browser-panel.is-fullscreen .browser-panel-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 6;
+  background: color-mix(in srgb, var(--sidebar) 55%, transparent);
+  backdrop-filter: blur(6px);
+  transition: opacity 220ms;
+}
+.browser-panel.is-fullscreen .browser-panel-bar.is-idle { opacity: .28; }
+.browser-panel.is-fullscreen .browser-panel-bar.is-idle:hover,
+.browser-panel.is-fullscreen .browser-panel-bar.is-idle:focus-within { opacity: 1; }
 .browser-panel.is-fullscreen .browser-panel-surface { flex-basis: 100%; border: 0; }
 .browser-panel.is-fullscreen .browser-panel-resize { display: none; }
 
@@ -172,30 +185,8 @@
   .browser-panel-surface { flex-basis: 100%; border: 0; }
   .browser-panel-bar { min-height: 48px; }
   .browser-panel-control { width: 44px; height: 44px; }
-  .browser-panel-resize, #browserPanelFullscreen { display: none; }
+  .browser-panel-resize { display: none; }
 }
-.browser-panel-control.browser-panel-mobile-mode {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: auto;
-  padding-inline: 8px;
-  white-space: nowrap;
-  font: inherit;
-  font-size: 12px;
-}
-
-.browser-panel-mobile-mode[aria-pressed="true"] {
-  background: var(--accent-bg);
-  color: var(--text);
-}
-
-.browser-panel-mobile-mode:disabled {
-  opacity: .6;
-  cursor: wait;
-}
-
 @media (max-width: 640px) {
   .browser-panel-launch.browser-launch-floating { right: 62px; }
 }

@@ -16309,6 +16309,8 @@ _SHELL_ASSET_FILES: tuple[str, ...] = (
     "outline.js",
     "server-panel.js",
     "server-panel.css",
+    "browser-panel.js",
+    "browser-panel.css",
 )
 
 

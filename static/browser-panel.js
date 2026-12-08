@@ -5,24 +5,20 @@
   const launch = document.getElementById('btnBrowserPanel');
   const panel = document.getElementById('browserPanel');
   const stage = document.getElementById('browserPanelStage');
-  const placeholder = document.getElementById('browserPanelPlaceholder');
   const collapse = document.getElementById('browserPanelCollapse');
   const close = document.getElementById('browserPanelClose');
-  const mobileMode = document.getElementById('browserPanelMobileMode');
-  const mobileModePath = '/browser-view/mobile-mode';
   const wakePath = '/browser-view/wake';
   const holdPath = '/browser-view/hold';
   const statusPath = '/browser-view/status';
   const fullscreen = document.getElementById('browserPanelFullscreen');
   const resize = document.getElementById('browserPanelResize');
+  const bar = panel.querySelector('.browser-panel-bar');
   const layout = document.querySelector('.layout');
   const titlebar = document.querySelector('.app-titlebar');
   const home = launch.parentElement;
   let frame;
-  let crop;
-  let modeTimer;
   let holdTimer;
-  let modeRevision = 0;
+  let barTimer;
 
   layout.append(panel);
 
@@ -46,52 +42,76 @@
     attributeFilter: ['class', 'data-skin'],
   });
 
+  // 全屏时 bar 3 秒后自动淡下去；在 bar 上触摸/移动时重新计时并恢复不透明。
+  function scheduleBarFade() {
+    clearTimeout(barTimer);
+    bar.classList.remove('is-idle');
+    if (!panel.classList.contains('is-fullscreen')) return;
+    barTimer = setTimeout(() => bar.classList.add('is-idle'), 3000);
+  }
+  bar.addEventListener('pointerdown', scheduleBarFade);
+  bar.addEventListener('pointermove', scheduleBarFade);
+
   function setExpanded(expanded) {
     panel.classList.toggle('is-fullscreen', expanded);
     const label = expanded ? '退出全屏' : '全屏';
     fullscreen.setAttribute('aria-label', label);
     fullscreen.title = label;
     fullscreen.setAttribute('aria-pressed', String(expanded));
+    renderCover();
+    scheduleBarFade();
   }
 
-  function renderCrop() {
-    const viewer = frame?.contentDocument;
+  // 全屏 + 手机横屏时，把 1440×900 的画面按 cover 缩放铺满整块视口
+  // （保留 iframe 内部完整分辨率，只在外层裁切，触摸坐标仍由浏览器正确映射）。
+  // Selkies 会把 video 固定成加载时的显示尺寸（547×342），外层再缩放就只剩中间一小块。
+  // cover 时让 video/触摸层也铺满 iframe 视口（视口已按原始分辨率设为 1440×900）。
+  // 幂等注入：Selkies 内部文档可能被替换，检查当前文档是否已有样式。
+  function ensureCoverStyle(viewer) {
+    if (!viewer || viewer.getElementById('hermes-cover-style')) return;
+    const style = viewer.createElement('style');
+    style.id = 'hermes-cover-style';
+    style.textContent = `
+      body.hermes-cover #videoStream,
+      body.hermes-cover #overlayInput,
+      body.hermes-cover .video-container {
+        position: absolute !important;
+        inset: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none !important;
+        max-height: none !important;
+        object-fit: fill !important;
+        transform: none !important;
+      }
+    `;
+    (viewer.head || viewer.documentElement).append(style);
+  }
+
+  function renderCover() {
+    const active = Boolean(frame) && panel.classList.contains('is-fullscreen')
+      && window.matchMedia('(orientation: landscape)').matches;
+    const viewer = active ? frame.contentDocument : null;
     const video = viewer?.getElementById('videoStream');
-    const screenWidth = video?.videoWidth;
-    const screenHeight = video?.videoHeight;
-    if (!crop || !screenWidth || !screenHeight) {
-      stage.classList.remove('is-cropped');
+    const width = video?.videoWidth;
+    const height = video?.videoHeight;
+    const ready = Boolean(active && width && height && stage.clientWidth && stage.clientHeight);
+    if (ready) ensureCoverStyle(viewer);
+    viewer?.body?.classList.toggle('hermes-cover', Boolean(ready));
+    if (!ready) {
+      stage.classList.remove('is-cover');
       return;
     }
-    const {left, top, width, height} = crop;
-    const x = Math.max(0, left);
-    const y = Math.max(0, top);
-    const right = Math.min(screenWidth, left + width);
-    const bottom = Math.min(screenHeight, top + height);
-    const visibleWidth = right - x;
-    const visibleHeight = bottom - y;
-    const scale = Math.min(stage.clientWidth / visibleWidth, stage.clientHeight / visibleHeight);
-    if (!(scale > 0) || visibleWidth <= 0 || visibleHeight <= 0) {
-      stage.classList.remove('is-cropped');
-      return;
-    }
-    viewer.body.classList.add('hermes-chrome-fit');
-    stage.classList.add('is-cropped');
-    const offsetX = (stage.clientWidth - visibleWidth * scale) / 2 - x * scale;
-    const offsetY = (stage.clientHeight - visibleHeight * scale) / 2 - y * scale;
-    stage.style.setProperty('--stream-width', screenWidth + 'px');
-    stage.style.setProperty('--stream-height', screenHeight + 'px');
-    stage.style.setProperty('--stream-inset', `${y}px ${screenWidth - right}px ${screenHeight - bottom}px ${x}px`);
-    stage.style.setProperty('--stream-offset', `${offsetX}px, ${offsetY}px`);
-    stage.style.setProperty('--stream-scale', scale);
-    const keyboard = viewer.querySelector('.virtual-keyboard-button');
-    if (keyboard) {
-      keyboard.style.setProperty('right', `${screenWidth - right + 12}px`);
-      keyboard.style.setProperty('bottom', `${screenHeight - bottom + 12}px`);
-    }
+    const scale = Math.max(stage.clientWidth / width, stage.clientHeight / height);
+    stage.style.setProperty('--cover-w', width + 'px');
+    stage.style.setProperty('--cover-h', height + 'px');
+    stage.style.setProperty('--cover-scale', scale);
+    stage.classList.add('is-cover');
   }
 
-  new ResizeObserver(renderCrop).observe(stage);
+  window.addEventListener('resize', renderCover);
+  window.addEventListener('orientationchange', renderCover);
+  const coverTimer = setInterval(renderCover, 1000);
 
   // 标题栏按钮上的圆点：Chrome 醒着还是休眠。GET /status 是只读查询，
   // 走生命周期 socket，不会把睡着的浏览器叫醒；别换成 /wake。
@@ -133,56 +153,9 @@
     holdTimer = setInterval(holdChrome, 30000);
   }
 
-  function setMobileMode(mode) {
-    mobileMode.setAttribute('aria-pressed', String(mode.mobile));
-    mobileMode.title = mode.mobile ? '恢复桌面版' : '切换到手机版';
-    crop = mode.crop;
-    placeholder.textContent = mode.available ? '正在获取 Chrome 画面…' : 'Chrome 窗口暂不可见';
-    renderCrop();
-  }
-
-  async function refreshMobileMode() {
-    if (mobileMode.disabled) return;
-    const revision = ++modeRevision;
-    try {
-      const response = await fetch(mobileModePath, {cache: 'no-store'});
-      if (!response.ok) throw new Error('状态读取失败');
-      const mode = await response.json();
-      if (revision === modeRevision) setMobileMode(mode);
-    } catch {
-      if (revision === modeRevision) {
-        mobileMode.title = '暂时无法读取 Chrome 模式';
-        crop = undefined;
-        placeholder.textContent = '暂时无法读取 Chrome 窗口';
-        renderCrop();
-      }
-    }
-  }
-
-  mobileMode.addEventListener('click', async () => {
-    ++modeRevision;
-    mobileMode.disabled = true;
-    try {
-      const response = await fetch(mobileModePath, {method: 'POST'});
-      if (response.status === 409) {
-        showToast('请先选中要切换的 Chrome 标签页');
-        return;
-      }
-      if (!response.ok) throw new Error('切换失败');
-      const mode = await response.json();
-      setMobileMode(mode);
-    } catch {
-      showToast('暂时无法切换 Chrome 模式', 4000, 'error');
-    } finally {
-      mobileMode.disabled = false;
-    }
-  });
-
   async function hide() {
     const exitingFullscreen = document.fullscreenElement === panel && document.exitFullscreen();
-    clearInterval(modeTimer);
     clearInterval(holdTimer);
-    ++modeRevision;
     panel.inert = true;
     panel.classList.remove('is-open');
     setExpanded(false);
@@ -207,27 +180,8 @@
       frame.title = 'Hermes 浏览器画面';
       frame.addEventListener('load', () => {
         syncFrameBackground();
-        const viewer = frame.contentDocument;
-        if (viewer?.head) {
-          const style = viewer.createElement('style');
-          style.textContent = `
-            .hermes-chrome-fit .video-container,
-            .hermes-chrome-fit #videoStream,
-            .hermes-chrome-fit #overlayInput {
-              position: absolute !important;
-              inset: 0 !important;
-              width: 100vw !important;
-              height: 100vh !important;
-              max-width: none !important;
-              max-height: none !important;
-              transform: none !important;
-            }
-          `;
-          viewer.head.append(style);
-          viewer.addEventListener('loadedmetadata', renderCrop, true);
-          viewer.addEventListener('resize', renderCrop, true);
-        }
-        renderCrop();
+        stage.classList.add('is-live');
+        renderCover();
       });
       frame.src = '/browser-view/';
       stage.append(frame);
@@ -237,8 +191,6 @@
     panel.classList.add('is-open');
     launch.setAttribute('aria-expanded', 'true');
     wakeChrome();
-    refreshMobileMode();
-    modeTimer = setInterval(refreshMobileMode, 3000);
     close.focus({preventScroll: true});
     if (typeof _openMobileLayer === 'function') _openMobileLayer('browser');
   }
@@ -260,19 +212,28 @@
   fullscreen.addEventListener('click', async () => {
     const expanded = !panel.classList.contains('is-fullscreen');
     setExpanded(expanded);
-    if (!expanded && document.fullscreenElement === panel) {
-      await document.exitFullscreen();
-    } else if (expanded && document.fullscreenEnabled) {
-      try {
-        await panel.requestFullscreen();
-      } catch {
-        // The panel already fills the viewport when native fullscreen is denied.
+    if (!expanded) {
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch {}
       }
+      return;
+    }
+    // 手机浏览器不一定允许任意元素全屏：面板不行就退到文档根节点。
+    try {
+      if (panel.requestFullscreen) await panel.requestFullscreen();
+      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+      else throw new Error('unsupported');
+      // 竖屏手机看横屏桌面全是黑边：进全屏后顺手锁横屏（退出全屏会自动解锁）。
+      try { await screen.orientation?.lock?.('landscape'); } catch {}
+      renderCover();
+    } catch {
+      setExpanded(false);
+      showToast('这个浏览器不支持网页全屏，横屏使用即可', 3000);
     }
   });
 
   document.addEventListener('fullscreenchange', () => {
-    if (document.fullscreenElement !== panel) setExpanded(false);
+    if (!document.fullscreenElement) setExpanded(false);
   });
 
   document.addEventListener('keydown', (event) => {

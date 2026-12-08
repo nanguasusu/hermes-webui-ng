@@ -16,11 +16,11 @@ Selkies 127.0.0.1:16083      h264enc / 20fps / websockets
       ▼
 Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 
-旁路：手机版按钮 → POST /browser-view/mobile-mode
-      → unix:/run/hermes-browser-mode/control.sock → mobile-mode.mjs → CDP 改窗口/视口/UA
 旁路：「浏览器」按钮上的状态点 → GET /browser-view/status
       → unix:/run/chrome-lifecycle/control.sock → GET /status（只读，不唤醒）
 ```
+
+面板直接显示整个 `:99` 桌面（Selkies 原版画面），不裁剪到 Chrome 窗口。
 
 ## 端口
 
@@ -39,17 +39,13 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 | `deploy/browser-stream/nginx.conf` | `/etc/hermes-browser-proxy/nginx.conf` |
 | `deploy/browser-stream/auth.js` | `/etc/hermes-browser-proxy/auth.js` |
 | `deploy/browser-stream/upstream-auth.py` | `/etc/hermes-browser-proxy/upstream-auth.py` |
-| `scripts/browser-mobile-mode.mjs` | `/etc/hermes-browser-proxy/mobile-mode.mjs` |
-| `deploy/browser-stream/systemd/*.service` | `/etc/systemd/system/*.service`（xvfb99、selkies-screen、hermes-browser-proxy、hermes-browser-mode） |
+| `deploy/browser-stream/systemd/*.service` | `/etc/systemd/system/*.service`（xvfb99、selkies-screen、hermes-browser-proxy） |
 
 Chrome 本身和它的端口不归这里管：休眠/唤醒见 `deploy/chrome-lifecycle/`。
 反代里的 `/browser-view/wake`、`/browser-view/hold` 依赖那边的 unix socket，装的时候先装生命周期层。
 
-**控制器只有一个源**：`scripts/browser-mobile-mode.mjs`。不要在 `/etc` 里改，改仓库再 `install.sh`。
-
 ## 依赖（重建机器时要先装）
 
-- `node`（控制器，≥22 有内置 WebSocket）
 - `nginx` + `libnginx-mod-http-js`（`ngx_http_js_module`）
 - `Xvfb`
 - Google Chrome（`/usr/bin/google-chrome`）
@@ -74,22 +70,20 @@ deploy/browser-stream/check.sh          # 仓库↔机器一致性 + 服务 + �
    *Waiting for stream*。不是并发 bug，别去改 streamer。
 3. **面板 DOM 钉在 `index.html`**：`btnBrowserPanel`、`browserPanel`、`browserPanelStage`、
    `browserPanelPlaceholder`、`browserPanelCollapse`、`browserPanelClose`、
-   `browserPanelMobileMode`、`browserPanelFullscreen`、`browserPanelResize`。
+   `browserPanelFullscreen`、`browserPanelResize`。
    删掉任何一个，`static/browser-panel.js` 会静默失效。
 4. **状态点只能走 `GET /browser-view/status`**：它转发到生命周期 socket 的 `GET /status`，
    只读、不唤醒。改成 `/wake` 会让「检测浏览器开没开」本身把浏览器打开，圆点也就失去意义。
    前端 `static/browser-panel.js` 每 20 秒轮询一次，`document.hidden` 时跳过；
    绿点=`running:true`，灰点=休眠，无端点时点不显示。
-5. **手机版挑标签靠 visibilityState**：`/json/list` 的顺序是「最近活动」，CDP 建的后台标签会
-   排第一，所以控制器逐个问 `document.visibilityState`。窗口最小化时没有可见标签，会返回 409。
+5. **面板显示整个桌面**：iframe 直接加载 `/browser-view/`，由 Selkies 输出 1440×900 的完整画面；
+   Chrome 只是桌面上一个窗口，关掉窗口不等于断流。不要再加「裁到 Chrome 窗口」这类裁剪逻辑。
 
 ## 排障顺序
 
 ```bash
-systemctl status selkies-screen hermes-browser-proxy hermes-browser-mode
+systemctl status selkies-screen hermes-browser-proxy
 journalctl -u selkies-screen -n 50          # 卡 Waiting for stream 先看这里
-journalctl -u hermes-browser-mode -n 30     # 手机版点不动看这里
-curl -s --unix-socket /run/hermes-browser-mode/control.sock http://x/mobile-mode
 ```
 
 面板 401：WebUI 未登录 / 会话失效。面板 403：Origin 不在白名单（换了域名或从别的端口访问）。

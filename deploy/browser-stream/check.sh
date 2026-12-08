@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 ETC=/etc/hermes-browser-proxy
 UNIT_DIR=/etc/systemd/system
-SERVICES=(xvfb99 selkies-screen hermes-browser-proxy hermes-browser-mode)
+SERVICES=(xvfb99 selkies-screen hermes-browser-proxy)
 fail=0
 
 ok()  { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -25,7 +25,6 @@ echo "一、文件一致性（仓库 ↔ 机器）"
 pair "$HERE/nginx.conf"       "$ETC/nginx.conf"       "nginx.conf"
 pair "$HERE/auth.js"          "$ETC/auth.js"          "auth.js"
 pair "$HERE/upstream-auth.py" "$ETC/upstream-auth.py" "upstream-auth.py"
-pair "$REPO/scripts/browser-mobile-mode.mjs" "$ETC/mobile-mode.mjs" "mobile-mode.mjs"
 for svc in "${SERVICES[@]}"; do
   pair "$HERE/systemd/$svc.service" "$UNIT_DIR/$svc.service" "$svc.service"
 done
@@ -41,9 +40,8 @@ for port in 8787 16083 16084 9334; do
   if ss -ltn "sport = :$port" 2>/dev/null | grep -q LISTEN; then ok "端口 $port 监听"; else bad "端口 $port 无监听"; fi
 done
 
-mode_body=$(curl -s -m 8 --unix-socket /run/hermes-browser-mode/control.sock http://x/mobile-mode || true)
-if [[ $mode_body == *'"available"'* ]]; then ok "控制器响应正常：$mode_body"
-else bad "控制器无有效响应：${mode_body:-<空>}"; fi
+[[ -e $ETC/mobile-mode.mjs ]] && bad "mobile-mode.mjs 仍残留" || ok "手机版控制器已清理"
+[[ -e $UNIT_DIR/hermes-browser-mode.service ]] && bad "hermes-browser-mode.service 仍残留" || ok "手机版服务单元已清理"
 
 proxy_code=$(curl -s -o /dev/null -w '%{http_code}' -m 8 http://127.0.0.1:16084/browser-view/ || true)
 if [[ $proxy_code == 401 ]]; then ok "反代未登录返回 401（鉴权生效）"

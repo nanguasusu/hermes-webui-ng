@@ -30,17 +30,6 @@ def test_browser_panel(width, height, mode, reduced_motion):
                 'Object.defineProperties(document.querySelector("video"), {'
                 'videoWidth: {value: 1440}, videoHeight: {value: 900}});'
                 '</script>')))
-        mobile_mode = False
-
-        def mode_route(route):
-            nonlocal mobile_mode
-            if route.request.method == "POST":
-                mobile_mode = not mobile_mode
-            bounds = ({"left": 454, "top": 27, "width": 532, "height": 865}
-                      if mobile_mode else {"left": 0, "top": 27, "width": 1440, "height": 873})
-            route.fulfill(json={"available": True, "mobile": mobile_mode, "crop": bounds})
-
-        page.route("https://hermes.test/browser-view/mobile-mode", mode_route)
         page.goto("https://hermes.test/")
         page.set_content(
             f'<html data-chat-layout="{mode}"><body>{chrome}<div class="layout">'
@@ -81,23 +70,11 @@ def test_browser_panel(width, height, mode, reduced_motion):
         page.wait_for_function(settled)
         assert page.evaluate("window.drawerTransitions") == (
             [motion_property] if reduced_motion == "no-preference" else [])
-        mode = page.get_by_role("button", name="手机版")
         original_frame = frame.element_handle()
-        playwright.expect(mode).to_have_attribute("aria-pressed", "false")
         stage = page.locator("#browserPanelStage")
-        playwright.expect(stage).to_have_class("browser-panel-stage is-cropped")
-        playwright.expect(frame).to_have_css("clip-path", "inset(27px 0px 0px)")
-        if mobile:
-            mode.tap()
-        else:
-            mode.click()
-        playwright.expect(mode).to_have_attribute("aria-pressed", "true")
-        playwright.expect(frame).to_have_css("width", "1440px")
-        playwright.expect(frame).to_have_css("clip-path", "inset(27px 454px 8px)")
-        mode.click()
-        playwright.expect(mode).to_have_attribute("aria-pressed", "false")
-        playwright.expect(frame).to_have_css("clip-path", "inset(27px 0px 0px)")
-        assert frame.evaluate("(current, original) => current === original", original_frame)
+        playwright.expect(stage).to_have_class("browser-panel-stage is-live")
+        playwright.expect(frame).to_have_css("clip-path", "none")
+        playwright.expect(page.get_by_role("button", name="手机版")).to_have_count(0)
         box = panel.bounding_box()
         assert box["x"] + box["width"] == width
         if mobile:
