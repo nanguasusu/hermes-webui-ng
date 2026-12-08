@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 import pytest
 
 from api import config as api_config
-from api import models, routes, workspace
+from api import models, route_workspace_files, routes, workspace
 
 
 def _write_session_sidecar(monkeypatch, tmp_path, session):
@@ -466,6 +466,8 @@ def test_persisted_list_recovery_anchors_later_create_dir_to_fallback_a(
         lambda _handler, message, status=400: {"error": message, "status": status},
     )
 
+    monkeypatch.setattr(route_workspace_files, "j", lambda _handler, payload, **_kwargs: payload)
+
     session = models.Session(
         session_id=sid,
         workspace=str(stale),
@@ -486,7 +488,7 @@ def test_persisted_list_recovery_anchors_later_create_dir_to_fallback_a(
 
     models.SESSIONS.clear()
     selected["workspace"] = str(fallback_b)
-    created = routes._handle_create_dir(
+    created = route_workspace_files._handle_create_dir(
         object(), {"session_id": sid, "path": "gate-wrong-root"}
     )
 

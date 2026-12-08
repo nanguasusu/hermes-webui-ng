@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from api import helpers, routes  # noqa: E402
+from api import helpers, route_workspace_git, routes  # noqa: E402
 
 _REFUSAL = "is unavailable on gateway-backed sessions"
 
@@ -32,6 +32,7 @@ def captured(monkeypatch):
 
     monkeypatch.setattr(helpers, "j", fake_j)
     monkeypatch.setattr(routes, "get_config_snapshot", lambda: {})
+    monkeypatch.setattr(route_workspace_git, "get_config_snapshot", lambda: {})
     return box
 
 
@@ -47,6 +48,7 @@ def _fail_on_state_access(monkeypatch):
         )
 
     monkeypatch.setattr(routes, "get_session", boom)
+    monkeypatch.setattr(route_workspace_git, "get_session", boom)
     monkeypatch.setattr(routes, "new_session", boom, raising=False)
 
 
@@ -71,7 +73,12 @@ def test_in_process_routes_refuse_in_gateway_mode(
 ):
     _fail_on_state_access(monkeypatch)
 
-    getattr(routes, handler_name)(object(), dict(body))
+    if handler_name.startswith("_handle_git_"):
+        getattr(route_workspace_git, handler_name)(
+            object(), dict(body), generate_message=lambda *args, **kwargs: pytest.fail("must refuse before model generation")
+        )
+    else:
+        getattr(routes, handler_name)(object(), dict(body))
 
     assert captured["status"] == 409
     assert captured["payload"] == {

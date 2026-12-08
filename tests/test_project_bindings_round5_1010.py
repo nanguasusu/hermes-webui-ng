@@ -374,7 +374,7 @@ def _handler():
 
 
 def _routes():
-    return importlib.import_module("api.routes")
+    return importlib.import_module("api.route_workspace_files")
 
 
 def _patch_lock_and_store(monkeypatch, routes, probe):
@@ -439,7 +439,7 @@ def test_workspace_add_holds_the_catalog_lock(tmp_path, monkeypatch):
 def test_all_four_workspace_handlers_write_under_the_catalog_lock():
     """Source guard: every read-modify-write pair in the workspace endpoints must
     sit inside the same lock the bindings save path uses."""
-    src = (REPO_ROOT / "api" / "routes.py").read_text(encoding="utf-8")
+    src = (REPO_ROOT / "api" / "route_workspace_files.py").read_text(encoding="utf-8")
     for name in (
         "_handle_workspace_add",
         "_handle_workspace_remove",
@@ -447,8 +447,8 @@ def test_all_four_workspace_handlers_write_under_the_catalog_lock():
         "_handle_workspace_reorder",
     ):
         start = src.index(f"def {name}(")
-        end = src.index("\ndef ", start + 1)
-        body = src[start:end]
+        end = src.find("\ndef ", start + 1)
+        body = src[start:end if end != -1 else len(src)]
         assert "with _PROJECTS_CATALOG_LOCK:" in body, f"{name} does not take the shared lock"
         assert body.index("with _PROJECTS_CATALOG_LOCK:") < body.index("load_workspaces("), (
             f"{name} reads the workspace list before acquiring the lock"

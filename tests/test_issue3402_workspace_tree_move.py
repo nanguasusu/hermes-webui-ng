@@ -8,15 +8,17 @@ def _src(name: str) -> str:
 
 
 ROUTES = open("api/routes.py", encoding="utf-8").read()
+WORKSPACE_FILE_ROUTES = open("api/route_workspace_files.py", encoding="utf-8").read()
 
 
 class TestIssue3402WorkspaceTreeMoveApi:
     def test_file_move_route_registered(self):
         assert 'parsed.path == "/api/file/move"' in ROUTES
-        assert "return _handle_file_move(handler, body)" in ROUTES
+        assert "return route_workspace_files._handle_file_move(handler, body)" in ROUTES
 
     def test_file_move_handler_requires_dest_dir(self):
-        block = ROUTES[ROUTES.index("def _handle_file_move"):ROUTES.index("def _handle_file_move") + 4000]
+        start = WORKSPACE_FILE_ROUTES.index("def _handle_file_move(")
+        block = WORKSPACE_FILE_ROUTES[start:WORKSPACE_FILE_ROUTES.index("\ndef ", start + 1)]
         assert 'require(body, "session_id", "path", "dest_dir")' in block
         # The move performs a rename. As of the #3422 security hardening the
         # primary path uses a workspace-anchored os.rename(..., src_dir_fd=...,
@@ -137,7 +139,7 @@ def test_file_move_succeeds_under_symlinked_workspace_root():
     import os
     import tempfile
     from pathlib import Path
-    import api.routes as routes
+    import api.route_workspace_files as routes
 
     real = tempfile.mkdtemp()
     link = real + "_link"
@@ -186,7 +188,7 @@ def test_file_move_rejects_symlinked_source_entry():
     import os
     import tempfile
     from pathlib import Path
-    import api.routes as routes
+    import api.route_workspace_files as routes
 
     real_ws = tempfile.mkdtemp()
     try:

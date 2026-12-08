@@ -2498,7 +2498,7 @@ def test_destructive_workspace_git_flag_defaults_off_and_accepts_truthy(monkeypa
 
 
 def test_git_active_stream_lock_detection(monkeypatch):
-    from api import routes
+    from api import route_workspace_git as routes
     from api.config import STREAMS, STREAMS_LOCK
 
     session = types.SimpleNamespace(active_stream_id="stream-git-lock-test")
@@ -2514,7 +2514,7 @@ def test_git_active_stream_lock_detection(monkeypatch):
 
 
 def test_git_commit_route_rejects_active_stream(monkeypatch, tmp_path):
-    from api import routes
+    from api import route_workspace_git as routes
     from api.config import STREAMS, STREAMS_LOCK
     from api.workspace_git import WORKSPACE_GIT_DESTRUCTIVE_ENV
 

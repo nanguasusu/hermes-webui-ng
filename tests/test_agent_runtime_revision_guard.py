@@ -899,7 +899,7 @@ def test_git_commit_message_stale_runtime_returns_typed_409(
     monkeypatch, tmp_path, handler_name, body
 ):
     """Commit-message generation must preserve the stale-runtime contract."""
-    from api import routes
+    from api import route_workspace_git as routes
     from api import workspace_git
 
     session = types.SimpleNamespace(workspace=str(tmp_path))
@@ -919,13 +919,9 @@ def test_git_commit_message_stale_runtime_returns_typed_409(
             "user_prompt": "user",
         },
     )
-    monkeypatch.setattr(
-        routes,
-        "_llm_git_commit_message",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            routes.AgentRuntimeChangedError("restart required")
-        ),
-    )
+    def generate_message(*_args, **_kwargs):
+        raise routes.AgentRuntimeChangedError("restart required")
+
     monkeypatch.setattr(
         routes,
         "j",
@@ -943,7 +939,7 @@ def test_git_commit_message_stale_runtime_returns_typed_409(
         },
     )
 
-    response = getattr(routes, handler_name)(object(), body)
+    response = getattr(routes, handler_name)(object(), body, generate_message=generate_message)
 
     assert response == {
         "status": 409,

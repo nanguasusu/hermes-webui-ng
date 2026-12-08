@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-import api.routes as routes
+import api.route_workspace_files as routes
 
 
 @pytest.fixture()

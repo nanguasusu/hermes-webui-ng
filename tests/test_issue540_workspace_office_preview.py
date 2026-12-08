@@ -19,7 +19,7 @@ from docx import Document as DocxDocument
 from openpyxl import Workbook
 
 import api.office_documents as office_documents
-import api.routes as routes
+import api.route_workspace_files as routes
 
 
 ROOT = Path(__file__).resolve().parents[1]

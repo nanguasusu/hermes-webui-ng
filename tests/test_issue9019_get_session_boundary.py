@@ -688,6 +688,11 @@ def _get(monkeypatch, path):
         routes, "bad", lambda _h, msg, *a, **k: replies.append(("bad", _status(a, k, 400), msg)) or True,
     )
 
+    from api import route_workspace_git
+
+    monkeypatch.setattr(route_workspace_git, "j", routes.j)
+    monkeypatch.setattr(route_workspace_git, "bad", routes.bad)
+
     class _GetHandler:
         headers = {}
         command = "GET"
