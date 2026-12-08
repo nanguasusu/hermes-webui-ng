@@ -5137,14 +5137,26 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
       return fromUrl || localStorage.getItem('hermes-webui-session');
     }catch(_){ return null; }
   })();
+  const pwaLaunchAction=(window.HermesPWA&&typeof window.HermesPWA.launchAction==='function')
+    ? window.HermesPWA.launchAction()
+    : null;
+  // Only an ordinary blank chat with a resolved profile can be revealed
+  // independently of the sidebar. Restores, onboarding and route intents
+  // retain their existing initialization order and transcript ownership.
+  const _independentFreshSidebar = !_bootRestoreSid && !pwaLaunchAction
+    && !_profileSwitchCompleted && _bootSettings.onboarding_completed === true
+    && activeProfileState.status === 'resolved' && !location.search && !location.hash;
   window._bootTranscriptPending = !!_bootRestoreSid;
   const _finishBootTranscript = () => {
     window._bootTranscriptPending = false;
     if (typeof _hideBootLoader === 'function') _hideBootLoader();
   };
-  // Render the session list before restoring the saved conversation so a stale
-  // saved-session/client-side boot error cannot leave the sidebar empty forever.
-  await renderSessionList();
+  // Start the list before restoring any saved conversation. A blank composer
+  // has no transcript to protect and can keep the smaller sidebar skeleton.
+  if(_independentFreshSidebar && typeof showSessionListSkeleton==='function') showSessionListSkeleton(S.activeProfile);
+  const _sidebarBoot = renderSessionList();
+  if(!_independentFreshSidebar) await _sidebarBoot;
+  else void _sidebarBoot.catch(e=>console.warn('[boot] session list failed',e));
   await _workspaceListReady;
   await _onboardingReady;
   _initResizePanels();
@@ -5162,9 +5174,6 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
     }
   };
   const urlSession=(typeof _sessionIdFromLocation==='function')?_sessionIdFromLocation():null;
-  const pwaLaunchAction=(window.HermesPWA&&typeof window.HermesPWA.launchAction==='function')
-    ? window.HermesPWA.launchAction()
-    : null;
   if(_shouldStartFreshPwaChat(pwaLaunchAction,urlSession)){
     try{
       await newSession(true);
@@ -5344,7 +5353,9 @@ window._mirrorSpeechSettingsFromServer=_mirrorSpeechSettingsFromServer;
   _syncQuotaForBootContext();
   syncWorkspacePanelState();
   $('emptyState').style.display='';
-  await renderSessionList();await _finalizeComposerPrefillOnBoot(prefillIntent);
+  if(!_independentFreshSidebar) await renderSessionList();
+  await _finalizeComposerPrefillOnBoot(prefillIntent);
+  if(_independentFreshSidebar && typeof _hideBootLoader==='function') _hideBootLoader();
   // Start real-time gateway session sync if setting is enabled
   if(typeof startGatewaySSE==='function') startGatewaySSE();
   // No saved session to restore, so the intent is simply the landing view.

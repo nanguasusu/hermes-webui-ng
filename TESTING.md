@@ -1,5 +1,16 @@
 # Hermes Web UI: Browser Testing Plan
 
+## Blank-chat startup without waiting for the sidebar
+
+With onboarding complete and no saved session, open the plain chat URL on a
+phone-width viewport. Hold the initial `/api/sessions` response for about one
+second while allowing `/api/profile/active` and other boot requests through.
+The composer must accept typing before the response is released. Open the
+sidebar in the meantime and check that its loading placeholder is replaced
+when the list arrives, without losing the draft. Repeat after reloading the same
+tab. An explicit session link or a saved conversation must still reveal the
+correct restored transcript, not the blank composer first.
+
 ## Optional startup assets
 
 Run `./scripts/test.sh -q tests/test_lazy_startup_assets.py tests/test_insights.py tests/test_embedded_workspace_terminal.py tests/test_pwa_manifest_sw.py`.

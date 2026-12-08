@@ -1781,10 +1781,10 @@
   @keyframes sessionAttentionPulse{0%,100%{filter:saturate(1);box-shadow:0 0 0 1px color-mix(in srgb,var(--error) 42%,transparent),0 0 0 0 color-mix(in srgb,var(--error) 18%,transparent);}50%{filter:saturate(1.12);box-shadow:0 0 0 1px color-mix(in srgb,var(--error) 55%,transparent),0 0 0 4px color-mix(in srgb,var(--error) 10%,transparent);}}
   @keyframes spin{to{transform:rotate(360deg);}}
   /* ── Cold-start loader ────────────────────────────────────────────────
-     Covers the whole app while the first session list is in flight, so the
-     user never sees a half-built shell (empty rail, placeholder name, then a
-     skeleton popping in). Removed on the sidebar's first payload; the inline
-     timeout in index.html is the escape hatch if boot dies. */
+     Covers the app until it is safe to reveal chat. Restoring a conversation
+     waits for its transcript; a ready blank composer can reveal independently
+     while the sidebar shows its skeleton. The inline index.html timeout is
+     the escape hatch if boot dies. */
   .boot-loader{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;
     align-items:center;justify-content:center;background:var(--bg);
     transition:transform .4s cubic-bezier(.4,0,.2,1), visibility 0s linear .4s;

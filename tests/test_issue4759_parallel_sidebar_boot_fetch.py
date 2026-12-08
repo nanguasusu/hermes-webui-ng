@@ -12,7 +12,22 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSIONS_JS = (ROOT / "static" / "sessions.js").read_text(encoding="utf-8")
+BOOT_JS = (ROOT / "static" / "boot.js").read_text(encoding="utf-8")
 NODE = shutil.which("node")
+
+
+def test_plain_fresh_chat_does_not_wait_for_sidebar_but_restore_still_does():
+    gate = BOOT_JS.split("const _independentFreshSidebar = ", 1)[1].split(";", 1)[0]
+    for protected_case in (
+        "!_bootRestoreSid", "!pwaLaunchAction", "!_profileSwitchCompleted",
+        "_bootSettings.onboarding_completed === true", "activeProfileState.status === 'resolved'",
+        "!location.search", "!location.hash",
+    ):
+        assert protected_case in gate
+    assert "if(!_independentFreshSidebar) await _sidebarBoot;" in BOOT_JS
+    blank = BOOT_JS.split("// no saved session - show empty state", 1)[1]
+    assert "if(!_independentFreshSidebar) await renderSessionList();" in blank
+    assert blank.index("await _finalizeComposerPrefillOnBoot(prefillIntent);") < blank.index("_hideBootLoader();")
 
 
 def _extract_function(source_text: str, function_name: str) -> str:
