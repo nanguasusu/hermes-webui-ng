@@ -64,7 +64,8 @@ actions. The topbar remains focused on conversation context and the workspace/fi
       models.py            Session model + CRUD, per-session profile/model/reasoning tracking, CLI/state.db bridge
       profiles.py          Profile state management, hermes_cli wrapper
       onboarding.py        First-run onboarding status, real provider config writes, OAuth linking, readiness detection
-      routes.py            All GET + POST route handlers (if/elif dispatch, no decorators)
+      routes.py            GET + POST dispatch and HTTP response adapters
+      insights.py          Usage window resolution and WebUI/CLI analytics payloads
       startup.py           Startup helpers: auto_install_agent_deps()
       state_sync.py        state.db bridge — opt-in /insights usage/title sync; always mirrors the session workspace into sessions.cwd
       streaming.py         SSE engine, run_agent, cancel, compression, HERMES_HOME save/restore
@@ -733,7 +734,9 @@ commits directly, which is correct because it holds no catalog lock by then.
 
 ### 4.12 Insights Period Endpoint (`/api/insights`)
 
-`GET /api/insights` reports usage analytics for one time window. The window is
+`GET /api/insights` reports usage analytics for one time window. The route
+passes the session directory and active-profile DB resolver to `api/insights.py`;
+its response builder and date-window resolver stay independent of HTTP. The window is
 selected by query parameters, and the response echoes the window it actually
 served through `mode` (`"trailing"` or `"custom"`). Totals and the daily series
 are always computed over the same resolved interval. Data comes from the WebUI
