@@ -92,7 +92,7 @@ def test_hard_refresh_injects_missing_active_session_model_option():
 
 def test_sync_topbar_preserves_missing_session_model_as_dropdown_option():
     ui_js = Path("static/ui.js").read_text(encoding="utf-8")
-    assert "function _ensureModelOptionInDropdown" in ui_js
+    assert "function _ensureModelOptionInDropdown" in Path("static/model-picker.js").read_text(encoding="utf-8")
     sync_topbar = _extract_function(ui_js, "function syncTopbar")
     branch_start = sync_topbar.index("const applied=_applyModelToDropdown(currentModel,modelSel,S.session.model_provider||null);")
     session_model_branch = sync_topbar[branch_start:]

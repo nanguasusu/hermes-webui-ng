@@ -11,7 +11,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-UI_JS = ROOT / "static" / "ui.js"
+UI_JS = ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 
@@ -874,7 +874,8 @@ function $(id) {
 }
 const window = { _configuredModelBadges: payload.configuredBadges || {} };
 const document = { createElement(tag) { return makeNode(tag); } };
-const escSource = ui.match(/^const esc=(.*);$/m);
+const sharedUi = fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[2]), 'ui.js'), 'utf8');
+const escSource = sharedUi.match(/^const esc=(.*);$/m);
 if (!escSource) throw new Error('production esc helper not found');
 const esc = eval(escSource[1]);
 function t(key, ...args) {

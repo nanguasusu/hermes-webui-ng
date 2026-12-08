@@ -882,7 +882,7 @@ class TestModelCustomInput(unittest.TestCase):
             return f.read()
 
     def _renderModelDropdown_body(self):
-        src = self._read('ui.js')
+        src = self._read('model-picker.js')
         start = src.find('function renderModelDropdown()')
         end = src.find('\nasync function selectModelFromDropdown', start)
         return src[start:end]

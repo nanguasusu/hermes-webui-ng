@@ -109,14 +109,14 @@ class TestCheckProviderMismatch:
 
     def test_function_defined(self):
         """_checkProviderMismatch function must be defined in ui.js."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         assert "function _checkProviderMismatch" in src, (
             "_checkProviderMismatch not defined in ui.js"
         )
 
     def test_uses_window_active_provider(self):
         """Function must read window._activeProvider."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         idx = src.find("function _checkProviderMismatch")
         block = src[idx:idx + 800]
         assert "_activeProvider" in block, (
@@ -125,7 +125,7 @@ class TestCheckProviderMismatch:
 
     def test_skips_check_for_openrouter(self):
         """OpenRouter can route to any provider — skip the warning."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         idx = src.find("function _checkProviderMismatch")
         block = src[idx:idx + 800]
         assert "_providerSkipsModelMismatchWarning(ap)" in block, (
@@ -139,7 +139,7 @@ class TestCheckProviderMismatch:
 
     def test_skips_check_for_custom(self):
         """Custom endpoints can serve any model — skip the warning."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         idx = src.find("function _checkProviderMismatch")
         block = src[idx:idx + 800]
         assert "_providerSkipsModelMismatchWarning(ap)" in block, (
@@ -153,7 +153,7 @@ class TestCheckProviderMismatch:
 
     def test_skips_check_for_named_custom_provider(self):
         """Named custom providers are aggregators too — skip the warning."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         idx = src.find("function _checkProviderMismatch")
         block = src[idx:idx + 800]
         assert "_providerSkipsModelMismatchWarning(ap)" in block, (
@@ -168,7 +168,7 @@ class TestCheckProviderMismatch:
 
     def test_active_provider_stored_on_model_load(self):
         """populateModelDropdown must store active_provider from /api/models."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         # Find the function definition (skip the comment that also mentions the name)
         idx = src.find("async function populateModelDropdown")
         assert idx != -1, "async function populateModelDropdown not found"
@@ -1680,7 +1680,7 @@ class TestFrontendModelProviderState:
         )
 
     def test_ui_has_json_model_state_storage(self):
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         assert "hermes-webui-model-state" in src
         assert "function _writePersistedModelState" in src
         assert "_providerQualifiedModelValueForSelect(sel, modelId)" in src
@@ -1688,7 +1688,7 @@ class TestFrontendModelProviderState:
 
     def test_named_custom_live_models_keep_provider_prefix(self):
         """Live models from custom:* providers should keep explicit provider context."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         idx = src.find("function _addLiveModelsToSelect")
         assert idx != -1, "_addLiveModelsToSelect must exist"
         block = src[idx:idx + 2200]
@@ -1702,13 +1702,14 @@ class TestFrontendModelProviderState:
 
     def test_named_custom_missing_dropdown_model_does_not_persist_fallback(self):
         """syncTopbar must not overwrite custom:* selections just because the static picker lacks them."""
-        src = _read("static/ui.js")
+        src = _read("static/model-picker.js")
         helper_idx = src.find("function _providerDefersMissingModelFallback")
         assert helper_idx != -1, "custom-provider missing-model fallback helper must exist"
         helper = src[helper_idx:helper_idx + 500]
         assert "p.startsWith('custom:')" in helper, (
             "named custom providers can route vendor-prefixed models outside the static catalog"
         )
+        src = _read("static/ui.js")
         idx = src.find("function syncTopbar")
         assert idx != -1, "syncTopbar must exist"
         # Anchor the block to the END of syncTopbar (start of the next top-level
@@ -1936,7 +1937,7 @@ def test_stale_ui_js_does_not_inject_unavailable_option():
     modelSelect when the session model is not in the provider list (#829).
     It should silently reset to the first available model instead."""
     import os
-    src = open(os.path.join(os.path.dirname(__file__), "..", "static", "ui.js"),
+    src = open(os.path.join(os.path.dirname(__file__), "..", "static", "model-picker.js"),
                encoding="utf-8").read()
 
     # The old pattern must be gone — both keys removed from ui.js

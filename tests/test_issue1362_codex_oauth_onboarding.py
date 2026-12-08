@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[1]
-UI_JS = REPO / "static" / "ui.js"
+UI_JS = REPO / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 

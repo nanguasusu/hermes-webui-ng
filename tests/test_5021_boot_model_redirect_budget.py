@@ -24,7 +24,7 @@ pytestmark = pytest.mark.skipif(
 _DRIVER = r"""
 const fs = require('fs');
 const bootSrc = fs.readFileSync(process.argv[2], 'utf8');
-const uiSrc = fs.readFileSync(process.argv[3], 'utf8');
+const uiSrc = fs.readFileSync(process.argv[3], 'utf8') + '\n' + fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[3]), 'model-picker.js'), 'utf8');
 const scenario = JSON.parse(process.argv[4] || '{}');
 globalThis.window = globalThis;
 

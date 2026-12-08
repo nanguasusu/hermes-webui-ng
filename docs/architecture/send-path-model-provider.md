@@ -4,7 +4,7 @@ This document records the runtime contract for **which provider a chat turn is
 sent to**, as resolved by the browser before `POST /api/chat/start`. It
 describes shipped behavior and changes no runtime behavior. It was added
 because the #7865 review flagged the contract as undocumented: the precedence
-rules live in `_modelProviderForSend()` (`static/ui.js`) and had only code
+rules live in `_modelProviderForSend()` (`static/model-picker.js`) and had only code
 comments backing them.
 
 Start here before changing provider precedence for outgoing turns, the picker's

@@ -572,7 +572,7 @@ class TestFrontendExtrasContract:
 
     def test_ui_js_hydrates_dynamic_labels_from_extra_models(self):
         from pathlib import Path
-        src = (Path(__file__).resolve().parent.parent / "static" / "ui.js").read_text(encoding="utf-8")
+        src = (Path(__file__).resolve().parent.parent / "static" / "model-picker.js").read_text(encoding="utf-8")
         # Find the populateModelDropdown function and check it consumes
         # extra_models. Use a windowed substring search so the test stays
         # robust against minor refactors of surrounding code.

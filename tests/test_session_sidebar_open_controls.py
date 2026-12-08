@@ -224,10 +224,12 @@ def test_title_activation_reaches_document_menu_dismissal(activation):
     playwright_api = pytest.importorskip("playwright.sync_api")
     ui_js = (ROOT / "static" / "ui.js").read_text(encoding="utf-8")
     # Exercise the production document listeners, not substitute dismissal logic.
-    model_start = ui_js.index("document.addEventListener('click',e=>{", ui_js.index("function closeModelDropdown"))
+    picker_js = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
+    binding_marker = "// Model-picker shell bindings"
+    model_start = ui_js.index("document.addEventListener('click',e=>{", ui_js.index(binding_marker))
     model_end = ui_js.index("});", model_start) + 3
-    close_start = ui_js.index("function closeModelDropdown(){")
-    close_end = ui_js.index("function syncSettingsModelChip(){", close_start)
+    close_start = picker_js.index("function closeModelDropdown(){")
+    close_end = picker_js.index("function syncSettingsModelChip(){", close_start)
     with playwright_api.sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         page = browser.new_page()
@@ -238,7 +240,7 @@ def test_title_activation_reaches_document_menu_dismissal(activation):
             document.body.insertAdjacentHTML('beforeend', '<div id="composerModelDropdown" class="open"></div>');
             const PROJECT_COLORS = ['#123456'];
             const t = key => key;
-        """ + _function_source('_showProjectContextMenu') + ui_js[close_start:close_end] + ui_js[model_start:model_end])
+        """ + _function_source('_showProjectContextMenu') + picker_js[close_start:close_end] + ui_js[model_start:model_end])
         page.evaluate("_showProjectContextMenu({clientX:200,clientY:200}, {project_id:'test',name:'Test'}, null)")
         page.wait_for_timeout(50)  # Production listener is installed on the next task.
         if activation == "click":

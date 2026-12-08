@@ -112,7 +112,7 @@ def test_syncReasoningChip_called_on_model_change():
 
 def test_selectModelFromDropdown_defers_reasoning_sync_to_onchange():
     """Custom model dropdown must not fetch reasoning before session state updates."""
-    with open("static/ui.js") as f:
+    with open("static/model-picker.js") as f:
         src = f.read()
     match = re.search(
         r"async function selectModelFromDropdown\(value(?:,\s*preferredProviderId)?\)\{(.*?)\n\}",
@@ -133,7 +133,7 @@ def test_selectModelFromDropdown_defers_reasoning_sync_to_onchange():
 
 def test_model_dropdown_passes_provider_to_select():
     """Composer model rows must pass provider context through the shared picker callback."""
-    with open("static/ui.js") as f:
+    with open("static/model-picker.js") as f:
         src = f.read()
     assert "selectModelFromDropdown(value,provider)" in src, (
         "composer default picker callback must still route to selectModelFromDropdown"

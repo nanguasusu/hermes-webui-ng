@@ -65,6 +65,8 @@ actions. The topbar remains focused on conversation context and the workspace/fi
       profiles.py          Profile state management, hermes_cli wrapper
       onboarding.py        First-run onboarding status, real provider config writes, OAuth linking, readiness detection
       routes.py            GET + POST dispatch and HTTP response adapters
+      route_workspace_git.py   Workspace Git HTTP handlers; model callbacks remain at the dispatcher boundary
+      route_workspace_files.py Workspace file edits, JSON reads, and saved-workspace handlers
       insights.py          Usage window resolution and WebUI/CLI analytics payloads
       startup.py           Startup helpers: auto_install_agent_deps()
       state_sync.py        state.db bridge — opt-in /insights usage/title sync; always mirrors the session workspace into sessions.cwd
@@ -77,6 +79,7 @@ actions. The topbar remains focused on conversation context and the workspace/fi
       style.css            All CSS incl. mobile responsive, themes + skins, KaTeX
       ui.js                DOM helpers, renderMd, tool cards, context indicator, file tree
       code-blocks.js       Synchronous code highlighting, JSON/YAML Tree/Raw and copy controls
+      model-picker.js      Model catalogs, provider identity and composer/Settings selection
       workspace.js         File preview, file ops, git badge, central api() fetch wrapper
       sessions.js          Session CRUD, list rendering, collapsible groups, search, SSE sync
       messages.js          send(), SSE event handlers, approval/clarify, transcript, recovery

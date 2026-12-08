@@ -660,8 +660,8 @@ def _extract_function_body(src: str, signature: str) -> str:
 
 
 def test_populate_model_dropdown_accepts_session_visit_freshness_and_guards_stale_responses():
-    body = _extract_function_body(_read_static("ui.js"), "async function populateModelDropdown(")
-    live_tail = _extract_function_body(_read_static("ui.js"), "async function _fetchLiveModels(")
+    body = _extract_function_body(_read_static("model-picker.js"), "async function populateModelDropdown(")
+    live_tail = _extract_function_body(_read_static("model-picker.js"), "async function _fetchLiveModels(")
 
     assert "modelsUrl.searchParams.set('freshness',opts.freshness)" in body
     assert "const requestSeq=++_modelDropdownRequestSeq" in body

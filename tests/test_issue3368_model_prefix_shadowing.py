@@ -6,7 +6,7 @@ clean prefix of the longer tier variant, and the only `mimo-v2.5*` entry in the
 Nous catalog is the `-pro` one (there is no bare `mimo-v2.5`).
 
 PR #3394 ("Closes #3368") only hardened the `_bestModelMatch` *fallback* in
-`commands.js`, but for this input `_findModelInDropdown` (ui.js) returns the
+`commands.js`, but for this input `_findModelInDropdown` (model-picker.js) returns the
 WRONG longer variant via its step-3 prefix match BEFORE the fallback ever runs —
 so the fix never executed and the reporter still saw `mimo-v2.5-pro` after
 upgrading to v0.51.216.
@@ -14,7 +14,7 @@ upgrading to v0.51.216.
 This fix hardens BOTH matchers so a COMPLETE versioned query (ends in a digit)
 never snaps to a `-suffix` tier variant:
 
-* `_findModelInDropdown` step 3 (ui.js): a prefix hit on a longer option is only
+* `_findModelInDropdown` step 3 (model-picker.js): a prefix hit on a longer option is only
   accepted when the extra text continues the VERSION (".`<digit>`"), not a
   variant/tier suffix (".`pro`" from "-pro"). Otherwise returns null.
 * `_bestModelMatch` (commands.js): same boundary rule on the substring fallback.
@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent.resolve()
-UI_JS_PATH = REPO_ROOT / "static" / "ui.js"
+UI_JS_PATH = REPO_ROOT / "static" / "model-picker.js"
 COMMANDS_JS_PATH = REPO_ROOT / "static" / "commands.js"
 NODE = shutil.which("node")
 
@@ -45,7 +45,7 @@ def commands_src() -> str:
     return COMMANDS_JS_PATH.read_text(encoding="utf-8")
 
 
-# ── driver for _findModelInDropdown (ui.js) ─────────────────────────────────
+# ── driver for _findModelInDropdown (model-picker.js) ─────────────────────────────────
 
 _FIND_DRIVER = r"""
 const fs = require('fs');

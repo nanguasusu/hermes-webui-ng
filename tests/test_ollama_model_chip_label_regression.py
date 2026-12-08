@@ -10,7 +10,7 @@ def _read_ui() -> str:
 
 
 def test_select_model_custom_option_uses_friendly_label_helper():
-    src = _read_ui()
+    src = UI_JS.with_name("model-picker.js").read_text(encoding="utf-8")
     start = src.find("function _ensureModelOptionInDropdown")
     assert start != -1, "_ensureModelOptionInDropdown() not found"
     end = src.find("\nfunction _modelStateFromAppliedDropdown", start)

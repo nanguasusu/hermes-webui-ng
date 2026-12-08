@@ -174,9 +174,9 @@ class TestLiveModelsProviderNormalization:
 
 
 def test_shared_searchable_model_picker_helper_has_search_and_custom_controls():
-    src = read("static/ui.js")
+    src = read("static/model-picker.js")
     m = re.search(r"function _mountSearchableModelSelect\(opts=\{\}\)\{.*?\n\}", src, re.DOTALL)
-    assert m, "_mountSearchableModelSelect helper not found in static/ui.js"
+    assert m, "_mountSearchableModelSelect helper not found in static/model-picker.js"
     fn = m.group(0)
     assert "model-search-input" in fn
     assert "model-custom-input" in fn
@@ -586,14 +586,14 @@ class TestProviderIdInGroupResponse:
             )
 
     def test_provider_id_in_static_ui_js_optgroup(self):
-        src = read("static/ui.js")
+        src = read("static/model-picker.js")
         assert "og.dataset.provider" in src, (
             "populateModelDropdown must set og.dataset.provider from g.provider_id "
             "so _fetchLiveModels can match by exact provider_id"
         )
 
     def test_fetch_live_models_prefers_data_provider_match(self):
-        src = read("static/ui.js")
+        src = read("static/model-picker.js")
         # Live model optgroup matching was extracted to _addLiveModelsToSelect (#872)
         m = re.search(r'function _addLiveModelsToSelect\b.*?\n\}', src, re.DOTALL)
         if not m:

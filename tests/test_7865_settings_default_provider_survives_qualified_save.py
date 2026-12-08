@@ -44,7 +44,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PANELS_JS = ROOT / "static" / "panels.js"
-UI_JS = ROOT / "static" / "ui.js"
+UI_JS = ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 
@@ -352,7 +352,7 @@ _SCENARIO_DRIVER = (
 
 const fs = require('fs');
 const panelsSrc = fs.readFileSync(process.argv[1], 'utf8');
-const uiSrc = fs.readFileSync(process.argv[2], 'utf8');
+const uiSrc = fs.readFileSync(process.argv[2], 'utf8') + '\n' + fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[2]), 'ui.js'), 'utf8');
 
 for (const name of ['_providerFromModelValue', '_getOptionProviderId', '_modelStateForSelect', '_captureModelDropdownSelection', '_normalizeQuotaChipWindow']) {
   eval(extractFunction(uiSrc, name));

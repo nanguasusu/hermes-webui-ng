@@ -66,7 +66,7 @@ def _run_node(script: str) -> str:
 
 def _sidebar_harness(eval_code: str) -> str:
     sessions_source = SESSIONS_JS.read_text(encoding="utf-8")
-    ui_source = UI_JS.read_text(encoding="utf-8")
+    ui_source = UI_JS.read_text(encoding="utf-8") + "\n" + UI_JS.with_name("model-picker.js").read_text(encoding="utf-8")
 
     fn_gateway_routing_label = _extract_function(ui_source, "_gatewayRoutingLabel")
     fn_format_gateway_model_label = _extract_function(ui_source, "_formatGatewayModelLabel")
@@ -83,7 +83,7 @@ function getModelLabel(id) { return id ? ('Model(' + id + ')') : ''; }
 
 
 def _production_event_harness(eval_code: str) -> str:
-    ui_source = UI_JS.read_text(encoding="utf-8")
+    ui_source = UI_JS.read_text(encoding="utf-8") + "\n" + UI_JS.with_name("model-picker.js").read_text(encoding="utf-8")
     boot_source = BOOT_JS.read_text(encoding="utf-8")
     sessions_source = SESSIONS_JS.read_text(encoding="utf-8")
 

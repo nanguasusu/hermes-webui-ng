@@ -16,7 +16,7 @@ import api.config as config
 
 
 REPO = Path(__file__).resolve().parents[1]
-UI_JS = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
 I18N_JS = (REPO / "static" / "i18n.js").read_text(encoding="utf-8")
 PANELS_JS = (REPO / "static" / "panels.js").read_text(encoding="utf-8")
 NODE = shutil.which("node")
@@ -1947,7 +1947,7 @@ def _run_dropdown_driver(driver_path: str, payload: dict | None = None) -> dict:
             "searchTerm": "overflow-two",
         }
     result = subprocess.run(
-        [NODE, driver_path, str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, driver_path, str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -2277,8 +2277,8 @@ def test_runtime_picker_excludes_configured_hidden_models_from_show_all_count(
 def test_runtime_inplace_expand_then_search_clear_preserves_expanded_group(_driver_paths):
     """Test that in-place expansion path preserves expanded state through search→clear cycle.
 
-    Verifies the _modelData.hiddenByDefault flip (ui.js:2378-2381) and hiddenCount=0
-    sync (ui.js:2383-2385) so the group doesn't snap back to capped view after clearing.
+    Verifies the _modelData.hiddenByDefault flip (model-picker.js:2378-2381) and hiddenCount=0
+    sync (model-picker.js:2383-2385) so the group doesn't snap back to capped view after clearing.
     """
     payload = {
         "groups": [
@@ -2310,7 +2310,7 @@ def test_runtime_inplace_expand_then_search_clear_preserves_expanded_group(_driv
         "searchTerm": "overflow",
     }
     result = subprocess.run(
-        [NODE, _driver_paths["inplace"], str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, _driver_paths["inplace"], str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -2336,7 +2336,7 @@ def test_runtime_inplace_expand_then_search_clear_preserves_expanded_group(_driv
 def test_runtime_inplace_endpoint_error_group_renders_open(_driver_paths):
     """Test that groups with endpoint error render open by default.
 
-    Verifies the _hasEndpointError gate (ui.js:2552-2555) that opens groups when models
+    Verifies the _hasEndpointError gate (model-picker.js:2552-2555) that opens groups when models
     failed to fetch, so the user sees the error hint.
     """
     payload = {
@@ -2369,7 +2369,7 @@ def test_runtime_inplace_endpoint_error_group_renders_open(_driver_paths):
         "searchTerm": "",
     }
     result = subprocess.run(
-        [NODE, _driver_paths["endpoint_error"], str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, _driver_paths["endpoint_error"], str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -2390,7 +2390,7 @@ def test_runtime_inplace_endpoint_error_group_renders_open(_driver_paths):
 def test_runtime_inplace_expand_with_preexisting_options_reveals_them(_driver_paths):
     """Test that in-place expansion reveals pre-existing overflow options.
 
-    Verifies the extraModels.length guard (ui.js:2325) which prevents bailing on 0
+    Verifies the extraModels.length guard (model-picker.js:2325) which prevents bailing on 0
     newly-created options when some overflow models already exist as <option>s.
     """
     payload = {
@@ -2411,7 +2411,7 @@ def test_runtime_inplace_expand_with_preexisting_options_reveals_them(_driver_pa
         "searchTerm": "",
     }
     result = subprocess.run(
-        [NODE, _driver_paths["preexisting"], str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, _driver_paths["preexisting"], str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -2520,7 +2520,7 @@ def test_show_more_expands_group_into_globally_sorted_order(_driver_paths):
         "expectedOrder": ["a-model", "b-model", "c-model", "m-model", "y-model", "z-model"],
     }
     result = subprocess.run(
-        [NODE, _driver_paths["global_sort"], str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, _driver_paths["global_sort"], str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -2540,7 +2540,7 @@ def test_show_more_expands_group_into_globally_sorted_order(_driver_paths):
 
 def _run_global_sort_driver(driver_path: str, payload: dict) -> dict:
     result = subprocess.run(
-        [NODE, driver_path, str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, driver_path, str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -3070,14 +3070,14 @@ const showAllGroupOpenBeforeClick = !!(groupWrapperBefore && groupWrapperBefore.
 
 // Real user step 1: expand the collapsed OpenRouter group by clicking its
 // heading — the ACTUAL click listener renderModelDropdown wired on the
-// heading node (ui.js: heading.addEventListener('click', ...)), found through
+// heading node (model-picker.js: heading.addEventListener('click', ...)), found through
 // the DOM tree (the wrapper's previousElementSibling), not a synthetic hook.
 if (openRouterHeading && openRouterHeading._listeners && openRouterHeading._listeners.click) {
   openRouterHeading.click();
 }
 // The heading toggle must have flipped the wrapper to open, given the heading
 // the 'open' class, and recorded the user's intent on the cross-render
-// force-open set (ui.js heading handler keeps _forceOpenGroups in sync with
+// force-open set (model-picker.js heading handler keeps _forceOpenGroups in sync with
 // manual toggles), so the follow-up Show-all re-render keeps the group open.
 const afterHeadingClickOuterDisplay = groupWrapperBefore
   ? (('display' in groupWrapperBefore.style) ? groupWrapperBefore.style.display : '')
@@ -3206,7 +3206,7 @@ def test_show_more_preserves_openrouter_subgroup_bodies(_subgroup_driver_path):
         "selectedValue": "anthropic/claude-3-5-sonnet",
     }
     result = subprocess.run(
-        [NODE, _subgroup_driver_path, str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, _subgroup_driver_path, str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,
@@ -3313,7 +3313,7 @@ def test_show_more_preserves_openrouter_subgroup_bodies(_subgroup_driver_path):
     )
     assert out["afterHeadingClickForceOpenHasOpenRouter"] is True, (
         "Opening the group through its heading must record the intent on the "
-        "cross-render force-open set (ui.js heading handler syncs "
+        "cross-render force-open set (model-picker.js heading handler syncs "
         "_forceOpenGroups with manual toggles) so the follow-up Show-all "
         "survives a re-render. Got "
         f"afterHeadingClickForceOpenHasOpenRouter="

@@ -6,7 +6,7 @@ them.
 
 ## [CORE] A session whose provider was removed stops recovering
 
-``static/ui.js`` stripped the leading ``@<provider>:`` prefix for ANY routed
+``static/model-picker.js`` stripped the leading ``@<provider>:`` prefix for ANY routed
 provider, on the reasoning that the prefix was then a duplication of
 ``model_provider``. It is not: for a non-custom provider the qualified form IS
 the session's model. Stripping it persisted the pair ``mistral-large`` /
@@ -36,7 +36,7 @@ captured provider's own ``@<provider>:`` prefix removed. It stays anchored on th
 captured provider, so a same-model/different-provider re-pick keeps reading
 dirty.
 
-These tests drive the real functions from ``static/ui.js`` and
+These tests drive the real functions from ``static/model-picker.js`` and
 ``static/panels.js`` under node, using the same lexical-extraction pattern as
 ``tests/test_7865_settings_default_provider_survives_qualified_save.py``.
 """
@@ -53,7 +53,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PANELS_JS = ROOT / "static" / "panels.js"
-UI_JS = ROOT / "static" / "ui.js"
+UI_JS = ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node not on PATH")
@@ -182,7 +182,7 @@ global._getOptionProviderId = (opt) => {
   return '';
 };
 
-// The functions under test, extracted VERBATIM from static/ui.js.
+// The functions under test, extracted VERBATIM from static/model-picker.js.
 for (const name of ['_providerFromModelValue', '_getOptionProviderId', '_modelStateForSelect']) {
   eval(extractFunction(uiSrc, name));
 }

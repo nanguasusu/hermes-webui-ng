@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 
 ROOT=Path(__file__).resolve().parents[1]
-UI=(ROOT/"static"/"ui.js").read_text(encoding="utf-8")
+UI=(ROOT/"static"/"model-picker.js").read_text(encoding="utf-8")
 CSS=(ROOT/"static"/"style.css").read_text(encoding="utf-8")
 
 def test_vendor_subgroup_allowlist():

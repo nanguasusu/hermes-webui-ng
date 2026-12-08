@@ -23,7 +23,7 @@ import subprocess
 import pytest
 
 REPO_ROOT = __import__("pathlib").Path(__file__).parent.parent.resolve()
-UI_JS_PATH = REPO_ROOT / "static" / "ui.js"
+UI_JS_PATH = REPO_ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node not on PATH")

@@ -7,7 +7,7 @@ next `k` switched the conversation through the global J/K binding, which ignores
 target is a button. Every anchor below is a <button>.
 
 Runs the real `_returnModelPickerFocus`, `closeModelDropdown` and `closeSettingsModelDropdown`
-from static/ui.js under node against a minimal DOM that keeps the two browser rules this relies
+from static/model-picker.js under node against a minimal DOM that keeps the two browser rules this relies
 on: `contains()` is inclusive, and an element with no layout box (display:none) cannot take focus.
 """
 import json
@@ -17,7 +17,7 @@ import subprocess
 
 import pytest
 
-UI_JS = pathlib.Path(__file__).resolve().parent.parent / "static" / "ui.js"
+UI_JS = pathlib.Path(__file__).resolve().parent.parent / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 _DRIVER = r"""

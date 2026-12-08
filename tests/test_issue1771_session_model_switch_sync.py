@@ -23,7 +23,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not on PATH")
 
 _DRIVER_SRC = r"""
 const fs = require('fs');
-const ui = fs.readFileSync(process.argv[2], 'utf8');
+const ui = fs.readFileSync(process.argv[2], 'utf8') + '\n' + fs.readFileSync(require('node:path').join(require('node:path').dirname(process.argv[2]), 'model-picker.js'), 'utf8');
 
 function extractFunc(name, opts = {}) {
   const re = new RegExp('function\\s+' + name + '\\s*\\(');

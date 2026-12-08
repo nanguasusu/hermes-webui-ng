@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-UI_JS = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
 BOOT_JS = (REPO / "static" / "boot.js").read_text(encoding="utf-8")
 STYLE_CSS = (REPO / "static" / "style.css").read_text(encoding="utf-8")
 
@@ -615,7 +615,7 @@ def _focus_driver_out(tmp_path_factory):
     # channel FD must not leak into the driver subprocess.
     env = {k: v for k, v in os.environ.items() if k != "NODE_CHANNEL_FD"}
     result = subprocess.run(
-        [NODE, str(driver_path), str(REPO / "static" / "ui.js"), json.dumps(_FOCUS_PAYLOAD)],
+        [NODE, str(driver_path), str(REPO / "static" / "model-picker.js"), json.dumps(_FOCUS_PAYLOAD)],
         capture_output=True,
         text=True,
         timeout=60,

@@ -2081,9 +2081,10 @@ def test_mobile_overflow_panel_quota_order_matches_desktop_sequence():
 def test_model_and_reasoning_dropdowns_use_mobile_panel_anchors():
     """Model/reasoning dropdowns must anchor to mobile actions while the overflow is open."""
     ui_js = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
-    model_start = ui_js.index("function _positionModelDropdown()")
-    model_end = ui_js.index("function renderModelDropdown()", model_start)
-    model_body = ui_js[model_start:model_end]
+    picker_src = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
+    model_start = picker_src.index("function _positionModelDropdown()")
+    model_end = picker_src.index("function renderModelDropdown()", model_start)
+    model_body = picker_src[model_start:model_end]
     for expected in (
         "composerMobileConfigPanel",
         "composerMobileModelAction",
@@ -2445,10 +2446,10 @@ def test_visualviewport_garbage_height_is_rejected_everywhere():
         "Validated read (#8531)" in sessions_js and \
         "Number(vv.height)>0" in sessions_js, \
         "sessions.js picker bounds must validate viewport geometry inline (self-contained for the Node harness)"
-    ui_js = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+    ui_js = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
     assert "Validated read (#8531)" in ui_js and \
         "Number(vvRaw.height)>0" in ui_js, \
-        "ui.js model dropdown must validate viewport geometry inline (self-contained for the Node harness)"
+        "model-picker.js dropdown must validate viewport geometry inline (self-contained for the Node harness)"
 
 
 def test_touch_keyboard_inset_primes_during_visual_viewport_setup():

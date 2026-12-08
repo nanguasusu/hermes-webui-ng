@@ -735,7 +735,9 @@ api/
   models.py       Session model + CRUD + CLI/state.db bridge
   onboarding.py   First-run onboarding wizard, OAuth provider support
   profiles.py     Profile state management, hermes_cli wrapper
-  routes.py       All GET + POST route handlers (if/elif dispatch, no decorators)
+  routes.py       Central GET + POST dispatch and shared HTTP policy (no decorators)
+  route_workspace_git.py   Workspace Git HTTP handlers
+  route_workspace_files.py Workspace file and saved-workspace HTTP handlers
   state_sync.py   /insights sync — message_count to state.db
   streaming.py    SSE engine, run_agent, cancellation, compression
   updates.py      Self-update check and release notes
@@ -749,6 +751,7 @@ api/
 index.html        HTML template
 style.css         All CSS incl. mobile responsive, themes + skins
 ui.js             DOM helpers, renderMd, tool cards, context indicator
+model-picker.js   Model catalogs, provider identity, and composer/settings pickers
 workspace.js      File preview, file ops, git badge, central api() fetch wrapper
 sessions.js       Session CRUD, collapsible groups, search, reload recovery
 messages.js       send(), SSE handlers, live streaming, session recovery

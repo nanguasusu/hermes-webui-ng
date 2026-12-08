@@ -1,5 +1,15 @@
 # Hermes Web UI: Browser Testing Plan
 
+## Model picker and workspace route boundaries
+
+In an isolated profile, visit chat at phone and desktop widths. Open the
+composer picker and the default-model picker in Settings, filter by model
+name, and select a known model/provider. Verify the composer pick keeps its
+provider identity and the Settings pick only sets the default for new chats.
+For Git and file routes, use a throwaway local Git workspace: verify status,
+branches, diff, and (with writes enabled) stage/unstage, then create, edit,
+rename, move, list, and delete a disposable file. Don't use a live remote.
+
 ## Blank-chat startup without waiting for the sidebar
 
 With onboarding complete and no saved session, open the plain chat URL on a

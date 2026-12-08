@@ -9,7 +9,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-UI_JS = ROOT / "static" / "ui.js"
+UI_JS = ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 

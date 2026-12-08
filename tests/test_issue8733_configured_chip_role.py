@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-UI_JS_PATH = REPO_ROOT / "static" / "ui.js"
+UI_JS_PATH = REPO_ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node not on PATH")

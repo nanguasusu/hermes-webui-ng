@@ -17,7 +17,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 BOOT_JS = (REPO / "static" / "boot.js").read_text(encoding="utf-8")
-UI_JS = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
 NODE = shutil.which("node")
 
 
@@ -305,7 +305,7 @@ def _run_populate_driver(
     }
     assert NODE is not None
     result = subprocess.run(
-        [NODE, driver_path, str(REPO / "static" / "ui.js"), json.dumps(payload)],
+        [NODE, driver_path, str(REPO / "static" / "model-picker.js"), json.dumps(payload)],
         capture_output=True,
         text=True,
         timeout=30,

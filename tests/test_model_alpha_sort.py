@@ -342,7 +342,7 @@ def test_frontend_picker_sort_ignores_provider_routing_prefix(tmp_path):
     driver = tmp_path / "frontend_sort_driver.js"
     driver.write_text(_FRONTEND_SORT_DRIVER, encoding="utf-8")
     result = subprocess.run(
-        [NODE, str(driver), str(REPO / "static" / "ui.js")],
+        [NODE, str(driver), str(REPO / "static" / "model-picker.js")],
         capture_output=True,
         text=True,
         timeout=30,
@@ -410,7 +410,7 @@ def test_natural_numeric_order_matches_across_boundaries(tmp_path):
     driver = tmp_path / "natural_order_driver.js"
     driver.write_text(_NATURAL_ORDER_DRIVER, encoding="utf-8")
     result = subprocess.run(
-        [NODE, str(driver), str(REPO / "static" / "ui.js")],
+        [NODE, str(driver), str(REPO / "static" / "model-picker.js")],
         capture_output=True,
         text=True,
         timeout=30,
@@ -430,7 +430,7 @@ def test_configured_section_keeps_master_rank_then_name_order():
     < other configured — then display name) and is NOT re-sorted by the
     natural model-id comparator the PR applies to custom provider groups.
     """
-    ui = (REPO / "static" / "ui.js").read_text()
+    ui = (REPO / "static" / "model-picker.js").read_text()
 
     # _configuredRank is defined and referenced by the Configured sort
     # (definition + two call sites inside the comparator).
@@ -488,7 +488,7 @@ def _run_contract_driver(tmp_path, ids):
     driver = tmp_path / "contract_driver.js"
     driver.write_text(_CONTRACT_DRIVER, encoding="utf-8")
     result = subprocess.run(
-        [NODE, str(driver), str(REPO / "static" / "ui.js"), json.dumps(ids)],
+        [NODE, str(driver), str(REPO / "static" / "model-picker.js"), json.dumps(ids)],
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
@@ -727,7 +727,7 @@ def _run_frontend_tie_comparator(first: str, second: str) -> int:
         driver = Path(fh.name)
     try:
         result = subprocess.run(
-            [NODE, str(driver), str(REPO / "static" / "ui.js"), first, second],
+            [NODE, str(driver), str(REPO / "static" / "model-picker.js"), first, second],
             capture_output=True,
             text=True,
             timeout=30,
@@ -900,7 +900,7 @@ def test_sort_model_picker_options_preserves_native_selection(tmp_path):
     driver = tmp_path / "select_restore_driver.js"
     driver.write_text(_SELECT_RESTORE_DRIVER, encoding="utf-8")
     result = subprocess.run(
-        [NODE, str(driver), str(REPO / "static" / "ui.js")],
+        [NODE, str(driver), str(REPO / "static" / "model-picker.js")],
         capture_output=True,
         text=True,
         timeout=30,
@@ -1094,7 +1094,7 @@ def test_sorting_another_group_keeps_the_selected_option(tmp_path):
     driver = tmp_path / "cross_group_restore_driver.js"
     driver.write_text(_CROSS_GROUP_RESTORE_DRIVER, encoding="utf-8")
     result = subprocess.run(
-        [NODE, str(driver), str(REPO / "static" / "ui.js")],
+        [NODE, str(driver), str(REPO / "static" / "model-picker.js")],
         capture_output=True,
         text=True,
         timeout=30,
@@ -1135,7 +1135,7 @@ def test_cross_group_restore_preserves_no_selection(tmp_path):
         encoding="utf-8",
     )
     result = subprocess.run(
-        [NODE, str(driver), str(REPO / "static" / "ui.js")],
+        [NODE, str(driver), str(REPO / "static" / "model-picker.js")],
         capture_output=True,
         text=True,
         timeout=30,

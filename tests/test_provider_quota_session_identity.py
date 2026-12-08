@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node not on PATH")
 def _quota_region() -> str:
     source = UI_JS.read_text(encoding="utf-8")
     start = source.index("// ── Ambient provider quota indicator")
-    end = source.index("// Dynamic model labels", start)
+    end = source.index("// Model-picker shell bindings", start)
     return source[start:end]
 
 

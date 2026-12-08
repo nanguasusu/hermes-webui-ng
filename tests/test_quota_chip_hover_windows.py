@@ -261,7 +261,7 @@ def test_compact_quota_button_refreshes_its_countdown_on_hover_and_focus():
     if not node:
         pytest.skip("node is not installed")
     start = UI_JS.index("function _isQuotaMeasurement")
-    end = UI_JS.index("// Dynamic model labels")
+    end = UI_JS.index("// Model-picker shell bindings")
     status = _status([
         {"label": "5-hour", "remaining_percent": 40, "reset_at": _iso(3 * HOUR_MS), "limit_window_seconds": 18000},
         {"label": "Weekly", "remaining_percent": 70, "reset_at": _iso(50 * HOUR_MS), "limit_window_seconds": 604800},

@@ -7,7 +7,7 @@ import pytest
 from tests.js_source_extract import extract_function
 
 ROOT = Path(__file__).resolve().parents[1]
-UI_JS = (ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 NODE = shutil.which("node")
 
 

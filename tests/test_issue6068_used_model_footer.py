@@ -35,7 +35,7 @@ def _run_node(source: str) -> str:
 
 
 def _eval_used_model_turn_chip_label_cases() -> dict:
-    ui_js = UI_JS_PATH.read_text(encoding="utf-8")
+    ui_js = UI_JS_PATH.read_text(encoding="utf-8") + "\n" + UI_JS_PATH.with_name("model-picker.js").read_text(encoding="utf-8")
     source = f"""
 const src = {ui_js!r};
 function extractFunc(name) {{
@@ -90,7 +90,7 @@ def _eval_transparent_multi_segment_footer_cases() -> dict:
     the model label renders exactly once as .lf-model. Regression for the #6068
     round-2 gate where multi-segment turns dropped the label entirely.
     """
-    ui_js = UI_JS_PATH.read_text(encoding="utf-8")
+    ui_js = UI_JS_PATH.read_text(encoding="utf-8") + "\n" + UI_JS_PATH.with_name("model-picker.js").read_text(encoding="utf-8")
     source = f"""
 const src = {ui_js!r};
 function extractFunc(name) {{

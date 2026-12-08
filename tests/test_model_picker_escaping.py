@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_model_picker_escapes_provider_supplied_model_labels():
-    src = (ROOT / "static" / "ui.js").read_text()
+    src = (ROOT / "static" / "model-picker.js").read_text()
 
     assert '<span class="model-opt-id">${esc(m.id)}</span>' in src
     assert '<span class="model-opt-name">${esc(m.name)}</span>' in src

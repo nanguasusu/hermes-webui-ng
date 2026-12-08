@@ -9,7 +9,7 @@ def read(rel: str) -> str:
 
 
 def test_composer_model_dropdown_has_scope_advisory():
-    ui = read("static/ui.js")
+    ui = read("static/model-picker.js")
     style = read("static/style.css")
 
     assert "model-scope-note" in ui

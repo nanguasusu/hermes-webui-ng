@@ -4,7 +4,7 @@ providers expose the same model ID.
 
 Covers:
 - _deduplicate_model_ids() post-process in api/config.py
-- Frontend norm() regex in ui.js that strips @provider: prefixes
+- Frontend norm() regex in model-picker.js that strips @provider: prefixes
 """
 import copy
 import unittest
@@ -181,20 +181,20 @@ class TestDeduplicateModelIds(unittest.TestCase):
 
 
 class TestFrontendNormRegex(unittest.TestCase):
-    """Frontend: norm() function in static/ui.js strips @provider: prefix."""
+    """Frontend: norm() function in static/model-picker.js strips @provider: prefix."""
 
     @staticmethod
     def _read_js():
         import pathlib
-        return (pathlib.Path(__file__).parent.parent / "static" / "ui.js").read_text()
+        return (pathlib.Path(__file__).parent.parent / "static" / "model-picker.js").read_text()
 
     def _extract_norm(self):
-        """Extract the norm() lambda from ui.js source."""
+        """Extract the norm() lambda from model-picker.js source."""
         src = self._read_js()
         # Find: const norm=s=>...;
         import re
         m = re.search(r"const norm=(s=>[^;]+);", src)
-        assert m, "norm() not found in ui.js"
+        assert m, "norm() not found in model-picker.js"
         return m.group(1)
 
     def test_norm_strips_nested_provider_prefix(self):
@@ -236,7 +236,7 @@ class TestFrontendPreferredProviderMatch(unittest.TestCase):
     @staticmethod
     def _read_js():
         import pathlib
-        return (pathlib.Path(__file__).parent.parent / "static" / "ui.js").read_text()
+        return (pathlib.Path(__file__).parent.parent / "static" / "model-picker.js").read_text()
 
     def test_find_model_prefers_matching_provider_for_slash_collision(self):
         import re
@@ -245,8 +245,8 @@ class TestFrontendPreferredProviderMatch(unittest.TestCase):
         src = self._read_js()
         helper = re.search(r"function _getOptionProviderId\(opt\)\{.*?\n\}", src, re.S)
         finder = re.search(r"function _findModelInDropdown\(modelId, sel, preferredProviderId\)\{.*?\n\}", src, re.S)
-        assert helper, "_getOptionProviderId() not found in ui.js"
-        assert finder, "_findModelInDropdown() not found in ui.js"
+        assert helper, "_getOptionProviderId() not found in model-picker.js"
+        assert finder, "_findModelInDropdown() not found in model-picker.js"
 
         script = f"""
 {helper.group(0)}
@@ -269,8 +269,8 @@ console.log(_findModelInDropdown('google/gemma-4-27b', sel, 'custom:beta') || ''
         src = self._read_js()
         helper = re.search(r"function _getOptionProviderId\(opt\)\{.*?\n\}", src, re.S)
         finder = re.search(r"function _findModelInDropdown\(modelId, sel, preferredProviderId\)\{.*?\n\}", src, re.S)
-        assert helper, "_getOptionProviderId() not found in ui.js"
-        assert finder, "_findModelInDropdown() not found in ui.js"
+        assert helper, "_getOptionProviderId() not found in model-picker.js"
+        assert finder, "_findModelInDropdown() not found in model-picker.js"
 
         script = f"""
 {helper.group(0)}

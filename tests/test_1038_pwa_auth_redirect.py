@@ -61,14 +61,14 @@ class TestPWAAuthRedirect:
 
     def test_ui_js_models_fetch_uses_redirect(self):
         """populateModelDropdown() must call _redirectIfUnauth on the api/models response."""
-        src = _ui_js()
+        src = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
         # The helper must be called after the api/models fetch
         assert "_redirectIfUnauth(_modelsRes)" in src, \
             "populateModelDropdown() must check 401 on api/models fetch"
 
     def test_ui_js_live_models_fetch_uses_redirect(self):
         """loadLiveModels() must call _redirectIfUnauth on the api/models/live response."""
-        src = _ui_js()
+        src = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
         assert "_redirectIfUnauth(_liveRes)" in src, \
             "loadLiveModels() must check 401 on api/models/live fetch"
 

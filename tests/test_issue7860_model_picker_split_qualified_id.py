@@ -14,7 +14,7 @@ Two distinct defects produce it, and the second is masked by the first:
    twice, and the upstream answers 404 ``HERMES_MODEL_ADMISSION_CONSUMED``.
 
 Both are exercised here through the real functions, driven by node against
-``static/ui.js`` (same driver pattern as #6131), because the bug lives in the
+``static/model-picker.js`` (same driver pattern as #6131), because the bug lives in the
 browser and the catalog data is correct on the way IN.
 """
 
@@ -29,7 +29,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-UI_JS = ROOT / "static" / "ui.js"
+UI_JS = ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 

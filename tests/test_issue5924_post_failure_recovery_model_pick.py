@@ -27,6 +27,7 @@ import api.routes as routes
 
 ROOT = Path(__file__).resolve().parents[1]
 UI_JS = (ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+PICKER_JS = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 COMMANDS_JS = (ROOT / "static" / "commands.js").read_text(encoding="utf-8")
 
 
@@ -99,7 +100,7 @@ def test_deliberate_pick_helper_ignores_default_and_inference():
     self-comparison. A session on the profile default returns null (no re-arm), so the
     server's compatible-model resolution runs for a no-real-pick recovery.
     """
-    body = _function_body(UI_JS, "_deliberateSessionModelPick")
+    body = _function_body(PICKER_JS, "_deliberateSessionModelPick")
     assert "window._defaultModel" in body and "window._activeProvider" in body, (
         "the pick signal must compare against the profile default, not infer a provider"
     )
@@ -201,7 +202,7 @@ def test_rearm_helper_guards_stale_pick_and_newer_marker():
     must (1) require the current session model/provider to still equal the pick,
     and (2) not overwrite a different existing pending marker.
     """
-    body = _function_body(UI_JS, "_reArmRecoveryPick")
+    body = _function_body(PICKER_JS, "_reArmRecoveryPick")
     # still-matches-current-state guard
     assert "S.session.model" in body and "pick.model" in body, (
         "must confirm the current session model still equals the captured pick"

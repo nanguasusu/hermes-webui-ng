@@ -44,12 +44,12 @@ import pytest
 from tests.js_source_extract import extract_function
 
 ROOT = Path(__file__).resolve().parents[1]
-UI_JS = (ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 NODE = shutil.which("node")
 
 
 def js(*names):
-    """Real source of the named ui.js functions — never a re-implementation."""
+    """Real source of the named model-picker.js functions — never a re-implementation."""
     return "\n".join(extract_function(UI_JS, name) for name in names)
 
 

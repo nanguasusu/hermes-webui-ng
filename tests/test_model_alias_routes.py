@@ -65,7 +65,7 @@ def _run_cmd_model_alias_driver(tmp_path, payload, alias):
             NODE,
             str(driver),
             str(REPO_ROOT / "static/commands.js"),
-            str(REPO_ROOT / "static/ui.js"),
+            str(REPO_ROOT / "static/model-picker.js"),
             json.dumps(payload),
             alias,
         ],

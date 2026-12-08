@@ -15,7 +15,7 @@ catalog repaint can leave another provider's identically-valued option selected
 (e.g. `gpt-5.5` under both OpenAI and OpenAI Codex), which must NOT hijack the
 provider the session record holds.
 
-Drives the ACTUAL function from static/ui.js: the function (and its helpers)
+Drives the ACTUAL function from static/model-picker.js: the function (and its helpers)
 are extracted via balanced-brace matching, their module-global references
 (`S`, `$`) renamed to dedicated mock hooks, everything written to a temp JS
 file as plain top-level code (no eval — the declared functions and `var`
@@ -31,7 +31,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-UI_JS_PATH = REPO_ROOT / "static" / "ui.js"
+UI_JS_PATH = REPO_ROOT / "static" / "model-picker.js"
 
 NODE = shutil.which("node")
 
@@ -60,7 +60,7 @@ let funcs = ['_providerFromModelValue', '_getOptionProviderId',
              '_clearExplicitPickerPick', '_modelProviderForSend']
   .map(extract).join('\n');
 
-// Rename ui.js module globals (S, $) to explicit globalThis hooks so the
+// Rename model-picker.js module globals (S, $) to explicit globalThis hooks so the
 // extracted copy reads the scenario state below from any scope.
 funcs = funcs
   .replace(/\bS\b(?![\w$])/g, 'globalThis.__MOCK_S')
@@ -86,7 +86,7 @@ global.sessionStorage = {
   removeItem: k => { _sessionStore.delete(k); },
 };
 global.window = {};
-// ui.js reads S.session.<field> — wrap the scenario session object.
+// model-picker.js reads S.session.<field> — wrap the scenario session object.
 globalThis.__MOCK_S = { session: cfg.session || null };
 // #7865 round-2: seed the session-scoped explicit-pick evidence exactly like
 // the picker's change handler would (keyed by the ACTIVE session id).

@@ -7,12 +7,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parent.parent
-UI_JS = (ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 
 
 def _function(source, name):
     match = re.search(rf"function {name}\([^)]*\)\{{", source)
-    assert match, f"{name} not found in ui.js"
+    assert match, f"{name} not found in model-picker.js"
     start = match.start()
     depth = 0
     for index in range(match.end() - 1, len(source)):

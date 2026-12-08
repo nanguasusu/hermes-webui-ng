@@ -7,13 +7,13 @@ original input so distinct ids stay distinct in the configured-model badge filte
 
 Mirrors:
   api/config.py        _norm_model_id
-  static/ui.js         _normalizeConfiguredModelKey
+  static/model-picker.js         _normalizeConfiguredModelKey
 """
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent
 CONFIG_PY = (REPO_ROOT / "api" / "config.py").read_text(encoding="utf-8")
-UI_JS = (REPO_ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO_ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 
 
 def _exec_norm():
@@ -72,16 +72,16 @@ def test_norm_model_id_simple_inputs_unchanged():
 def test_ui_js_mirror_has_trailing_empty_guard():
     """Frontend _normalizeConfiguredModelKey must mirror the backend guard."""
     # The colon branch now uses indexOf(':',1)+slice to strip only @provider: prefix
-    assert "indexOf(':',1)" in UI_JS, "ui.js no longer uses indexOf-slice pattern for colon branch"
+    assert "indexOf(':',1)" in UI_JS, "model-picker.js no longer uses indexOf-slice pattern for colon branch"
     snippet = UI_JS[UI_JS.find("function _normalizeConfiguredModelKey"):UI_JS.find("function _normalizeConfiguredModelKey") + 1800]
-    assert "cand||s" in snippet, "ui.js missing trailing-empty guard `||s` fallback on colon branch"
+    assert "cand||s" in snippet, "model-picker.js missing trailing-empty guard `||s` fallback on colon branch"
     # The slash branch now uses replace(/^[^/]+\//, '') instead of split('/').pop()
     # to preserve multi-slash vendor hierarchy (#3360).  Verify the new pattern
     # and its trailing-empty guard (the `||s` suffix).
     assert "replace(/^[^/]+\\/" in snippet, (
-        "ui.js slash branch should use replace(/^[^/]+\\//) pattern (#3360)"
+        "model-picker.js slash branch should use replace(/^[^/]+\\//) pattern (#3360)"
     )
     assert "'')||s" in snippet, (
-        "ui.js slash branch should have ||s trailing-empty guard (#3360)"
+        "model-picker.js slash branch should have ||s trailing-empty guard (#3360)"
     )
 

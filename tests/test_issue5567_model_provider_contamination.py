@@ -33,7 +33,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-UI_JS = ROOT / "static" / "ui.js"
+UI_JS = ROOT / "static" / "model-picker.js"
 NODE = shutil.which("node")
 
 
@@ -81,7 +81,7 @@ function extractFunction(source, name) {
   throw new Error('unterminated: ' + name);
 }
 
-// Dependencies pulled in verbatim from ui.js so we test the real code.
+// Dependencies pulled in verbatim from model-picker.js so we test the real code.
 eval(extractFunction(uiSrc, '_getOptionProviderId'));
 eval(extractFunction(uiSrc, '_providerFromModelValue'));
 eval(extractFunction(uiSrc, '_modelStateForSelect'));

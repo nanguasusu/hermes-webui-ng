@@ -95,7 +95,7 @@ def test_duplicate_slash_id_primary_badge_sticks_to_matching_provider_only():
 
 def test_ui_badge_lookup_prefers_row_provider_for_duplicate_model_ids():
     root = Path(__file__).resolve().parent.parent
-    js = (root / "static" / "ui.js").read_text(encoding="utf-8")
+    js = (root / "static" / "model-picker.js").read_text(encoding="utf-8")
 
     assert "function _getConfiguredModelBadge(modelId,badgeMap,providerId){" in js
     assert "child.dataset&&child.dataset.provider?child.dataset.provider:''" in js
@@ -156,7 +156,7 @@ def test_get_available_models_cache_preserves_configured_model_badges(tmp_path, 
 
 def test_ui_renders_model_badges_from_api_payload():
     root = Path(__file__).resolve().parent.parent
-    js = (root / "static" / "ui.js").read_text(encoding="utf-8")
+    js = (root / "static" / "model-picker.js").read_text(encoding="utf-8")
     html = (root / "static" / "index.html").read_text(encoding="utf-8")
     css = (root / "static" / "style.css").read_text(encoding="utf-8")
 

@@ -26,7 +26,7 @@ import textwrap
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent.resolve()
-UI_JS = (REPO_ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO_ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 CSS = (REPO_ROOT / "static" / "style.css").read_text(encoding="utf-8")
 
 

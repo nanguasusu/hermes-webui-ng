@@ -13,7 +13,7 @@ STREAMING_PY = (REPO / "api" / "streaming.py").read_text(encoding="utf-8")
 CONFIG_PY    = (REPO / "api" / "config.py").read_text(encoding="utf-8")
 ROUTES_PY    = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 MESSAGES_JS  = (REPO / "static" / "messages.js").read_text(encoding="utf-8")
-UI_JS        = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS        = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
 
 
 # ── Issue #373: Silent error detection ──────────────────────────────────────
@@ -188,15 +188,15 @@ class TestLiveModelFetching:
         )
 
     def test_frontend_has_fetch_live_models_function(self):
-        """ui.js must define _fetchLiveModels() for background live model loading (#375)."""
+        """model-picker.js must define _fetchLiveModels() for background live model loading (#375)."""
         assert "function _fetchLiveModels(" in UI_JS or "async function _fetchLiveModels(" in UI_JS, (
-            "ui.js must define _fetchLiveModels() function (#375)"
+            "model-picker.js must define _fetchLiveModels() function (#375)"
         )
 
     def test_frontend_live_models_cache_exists(self):
-        """ui.js must cache live model responses to avoid redundant API calls (#375)."""
+        """model-picker.js must cache live model responses to avoid redundant API calls (#375)."""
         assert "_liveModelCache" in UI_JS, (
-            "ui.js must use _liveModelCache to avoid re-fetching on every dropdown open (#375)"
+            "model-picker.js must use _liveModelCache to avoid re-fetching on every dropdown open (#375)"
         )
 
     def test_frontend_calls_live_models_after_static_load(self):

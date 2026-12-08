@@ -7,7 +7,7 @@ level so this stays fast.
 from pathlib import Path
 
 REPO = Path(__file__).parent.parent
-UI_JS = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
 STYLE_CSS = (REPO / "static" / "style.css").read_text(encoding="utf-8")
 
 

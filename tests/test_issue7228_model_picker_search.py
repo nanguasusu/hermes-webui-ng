@@ -20,6 +20,7 @@ from pathlib import Path
 
 REPO = Path(__file__).parent.parent
 UI_JS = (REPO / "static" / "ui.js").read_text(encoding="utf-8")
+PICKER_JS = (REPO / "static" / "model-picker.js").read_text(encoding="utf-8")
 CONFIG_PY = (REPO / "api" / "config.py").read_text(encoding="utf-8")
 
 
@@ -41,9 +42,9 @@ def test_backend_ships_display_name_not_raw_id():
 def test_filter_models_folds_space_hyphen_dot():
     # Search must fold whitespace/hyphens/dots on both sides so display names
     # with spaces match ids with hyphens ("ox alpha" == "ox-alpha").
-    assert "replace(/[\\s._-]+/g,'')" in UI_JS
-    assert "_foldModelSearch(name).includes(foldTerm)" in UI_JS
-    assert "_foldModelSearch(id).includes(foldTerm)" in UI_JS
+    assert "replace(/[\\s._-]+/g,'')" in PICKER_JS
+    assert "_foldModelSearch(name).includes(foldTerm)" in PICKER_JS
+    assert "_foldModelSearch(id).includes(foldTerm)" in PICKER_JS
 
 
 def test_get_model_label_uses_dynamic_map_first():
@@ -56,9 +57,9 @@ def test_get_model_label_uses_dynamic_map_first():
     assert UI_JS[idx:idx + 900].index("_dynamicModelLabels[modelId]") < \
         (UI_JS[idx:idx + 900].index("STATIC_LABELS") if "STATIC_LABELS" in UI_JS[idx:idx + 900] else 10**9)
     # The dynamic map must be populated from the backend label, not the raw id.
-    assert "_dynamicModelLabels[m.id]=m.label||m.id" in UI_JS
+    assert "_dynamicModelLabels[m.id]=m.label||m.id" in PICKER_JS
 
 
 def test_literal_substring_match_still_present():
     # Raw-id search ("stealth", "stealth/ox-alpha") must keep working.
-    assert "name.includes(term)||id.includes(term)" in UI_JS
+    assert "name.includes(term)||id.includes(term)" in PICKER_JS

@@ -12,7 +12,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
 CONFIG_PY = (REPO_ROOT / "api" / "config.py").read_text(encoding="utf-8")
-UI_JS = (REPO_ROOT / "static" / "ui.js").read_text(encoding="utf-8")
+UI_JS = (REPO_ROOT / "static" / "model-picker.js").read_text(encoding="utf-8")
 
 NODE = shutil.which("node")
 
@@ -93,7 +93,7 @@ def test_ui_js_uses_indexof_not_split_pop():
     """Frontend must use indexOf(':',1)+slice, not split(':').pop()."""
     assert "indexOf(':',1)" in UI_JS
     assert "s.split(':').pop()" not in UI_JS, (
-        "ui.js still uses the buggy split(':').pop() pattern"
+        "model-picker.js still uses the buggy split(':').pop() pattern"
     )
     assert "strippedAtProvider=!!cand" in UI_JS
 
@@ -118,7 +118,7 @@ def test_backend_frontend_parity_complex_aggregator_proxy():
         UI_JS,
         re.DOTALL,
     )
-    assert js_match, "Could not find _normalizeConfiguredModelKey in ui.js"
+    assert js_match, "Could not find _normalizeConfiguredModelKey in model-picker.js"
     js_body = js_match.group(1)
     js_fn = f"""
     function _normalizeConfiguredModelKey(modelId){{{js_body}}}

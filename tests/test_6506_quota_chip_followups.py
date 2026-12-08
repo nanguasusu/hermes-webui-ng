@@ -26,7 +26,7 @@ NODE = shutil.which("node")
 def _quota_region() -> str:
     source = UI_JS.read_text(encoding="utf-8")
     start = source.index("// ── Ambient provider quota indicator")
-    return source[start:source.index("// Dynamic model labels", start)]
+    return source[start:source.index("// Model-picker shell bindings", start)]
 
 
 def _run(body: str) -> dict:

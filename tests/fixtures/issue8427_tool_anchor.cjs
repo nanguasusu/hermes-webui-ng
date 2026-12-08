@@ -77,7 +77,7 @@ function runRenderer(mode, showThinking) {
   try {
     const context = dom.getInternalVMContext();
     vm.runInContext(fs.readFileSync(path.join(__dirname, 'issue8427_tool_anchor.js'), 'utf8'), context);
-    for (const name of ['i18n.js', 'icons.js', 'assistant_turn_anchors.js', 'ui.js', 'code-blocks.js', 'workspace.js', 'sessions.js', 'messages.js']) {
+    for (const name of ['i18n.js', 'icons.js', 'assistant_turn_anchors.js', 'ui.js', 'model-picker.js', 'code-blocks.js', 'workspace.js', 'sessions.js', 'messages.js']) {
       vm.runInContext(fs.readFileSync(path.join(root, 'static', name), 'utf8'), context, {filename: name});
     }
     return w.issue8427.run(mode, showThinking, {layout: false});

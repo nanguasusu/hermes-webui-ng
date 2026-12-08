@@ -149,13 +149,13 @@ def test_live_models_handler_delegates_to_provider_model_ids():
 
 
 def test_live_models_ui_no_longer_skips_any_provider():
-    """_fetchLiveModels in ui.js must not exclude any provider from live fetching.
+    """_fetchLiveModels in model-picker.js must not exclude any provider from live fetching.
     Previously anthropic, google, and gemini were skipped — now provider_model_ids()
     handles them all (with graceful fallback to static lists).
     """
     import pathlib
     ui_src = (
-        pathlib.Path(__file__).parent.parent / "static" / "ui.js"
+        pathlib.Path(__file__).parent.parent / "static" / "model-picker.js"
     ).read_text(encoding="utf-8")
     # The old exclusion list must be gone
     assert "includes(provider)" not in ui_src or "anthropic" not in ui_src[:ui_src.find("includes(provider)")+100], (

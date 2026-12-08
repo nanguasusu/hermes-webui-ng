@@ -16293,6 +16293,7 @@ _SHELL_ASSET_FILES: tuple[str, ...] = (
     "assistant_turn_anchors.js",
     "a11y-helpers.js",
     "ui.js",
+    "model-picker.js",
     "code-blocks.js",
     "messages.js",
     "sessions.js",
