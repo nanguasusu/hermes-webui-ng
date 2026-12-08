@@ -52,6 +52,16 @@
   bar.addEventListener('pointerdown', scheduleBarFade);
   bar.addEventListener('pointermove', scheduleBarFade);
 
+  // 顶栏收纳：收起整条 bar，只留左上角悬浮钮；点悬浮钮恢复。
+  const barToggle = document.getElementById('browserPanelBarToggle');
+  const barReveal = document.getElementById('browserPanelBarReveal');
+  function setBarCollapsed(collapsed) {
+    panel.classList.toggle('is-bar-collapsed', collapsed);
+    barToggle.setAttribute('aria-expanded', String(!collapsed));
+  }
+  barToggle.addEventListener('click', () => setBarCollapsed(true));
+  barReveal.addEventListener('click', () => setBarCollapsed(false));
+
   function setExpanded(expanded) {
     panel.classList.toggle('is-fullscreen', expanded);
     const label = expanded ? '退出全屏' : '全屏';

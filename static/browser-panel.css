@@ -164,6 +164,33 @@
 .browser-panel.is-fullscreen .browser-panel-bar.is-idle { opacity: .28; }
 .browser-panel.is-fullscreen .browser-panel-bar.is-idle:hover,
 .browser-panel.is-fullscreen .browser-panel-bar.is-idle:focus-within { opacity: 1; }
+
+/* 顶栏收纳：收起后只留左上角一个半透明钮，点它展开。 */
+.browser-panel.is-bar-collapsed .browser-panel-bar { display: none; }
+.browser-panel-bar-reveal {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 7;
+  display: none;
+  width: 38px;
+  height: 32px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sidebar) 62%, transparent);
+  color: var(--text);
+  opacity: .45;
+  backdrop-filter: blur(6px);
+  cursor: pointer;
+  transition: opacity 160ms;
+}
+.browser-panel.is-bar-collapsed .browser-panel-bar-reveal { display: inline-flex; }
+.browser-panel-bar-reveal:hover,
+.browser-panel-bar-reveal:focus-visible,
+.browser-panel-bar-reveal:active { opacity: 1; }
 .browser-panel.is-fullscreen .browser-panel-surface { flex-basis: 100%; border: 0; }
 .browser-panel.is-fullscreen .browser-panel-resize { display: none; }
 
