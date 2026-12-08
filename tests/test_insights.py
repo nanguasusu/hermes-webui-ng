@@ -10,7 +10,7 @@ from types import SimpleNamespace
 REPO_ROOT = pathlib.Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(REPO_ROOT))
 
-PANELS_JS = (REPO_ROOT / "static" / "panels.js").read_text(encoding="utf-8")
+INSIGHTS_JS = (REPO_ROOT / "static" / "insights.js").read_text(encoding="utf-8")
 STYLE_CSS = (REPO_ROOT / "static" / "style.css").read_text(encoding="utf-8")
 INDEX_HTML = (REPO_ROOT / "static" / "index.html").read_text(encoding="utf-8")
 
@@ -390,7 +390,7 @@ def test_insights_refresh_restores_button_when_latest_regardless_of_animate():
     # whether that request was animated.  An old animated request superseded
     # by a non-animated one left the button disabled forever (review #4940944324,
     # "A superseding non-animated load can permanently disable Refresh").
-    load = _function_body(PANELS_JS, "loadInsights")
+    load = _function_body(INSIGHTS_JS, "loadInsights")
     assert "if (animate && refreshBtn && reqToken === _insightsReqToken)" not in load
     assert "if (refreshBtn && reqToken === _insightsReqToken)" in load
 
@@ -401,7 +401,7 @@ def test_insights_footer_keys_off_server_mode_not_raw_inputs():
     # footer keys off the server's `mode` field + effective bounds; reading
     # the raw date inputs back would show a future/invalid range (review
     # #4940944324, "custom range that normalizes to trailing ...").
-    render = _function_body(PANELS_JS, "_renderInsights")
+    render = _function_body(INSIGHTS_JS, "_renderInsights")
     assert "d.mode === 'custom'" in render
     # No raw-input fallback for the range label anymore.
     assert "$('insightsStart') || {}).value || '…'" not in render
@@ -423,7 +423,7 @@ def test_insights_refresh_restored_by_latest_request_runtime():
     if not node:  # pragma: no cover
         pytest.skip("node not available")
 
-    load_fn = _function_body(PANELS_JS, "loadInsights")
+    load_fn = _function_body(INSIGHTS_JS, "loadInsights")
     # _function_body() starts at "function loadInsights(" which drops the
     # `async` modifier the real source declares (the body awaits).  Restore it
     # so the extracted function stays async exactly like the shipped source.
@@ -431,7 +431,7 @@ def test_insights_refresh_restored_by_latest_request_runtime():
         load_fn = "async " + load_fn
     # The refresh path re-caps the custom-range pickers, so the extracted
     # loadInsights() needs the helper (and a _toDateLocal shim) in scope.
-    sync_fn = _function_body(PANELS_JS, "_insightsSyncDateLimits")
+    sync_fn = _function_body(INSIGHTS_JS, "_insightsSyncDateLimits")
 
     harness = textwrap.dedent(
         """
@@ -553,7 +553,7 @@ def test_insights_frontend_request_guard_and_raw_dates_present():
     # Regression for "editing start then end lets the slower first request
     # overwrite the newer range": loadInsights must carry a per-request token
     # and drop any stale in-flight response.
-    load = _function_body(PANELS_JS, "loadInsights")
+    load = _function_body(INSIGHTS_JS, "loadInsights")
     assert "_insightsReqToken" in load
     assert "const reqToken = ++_insightsReqToken;" in load
     assert "if (reqToken !== _insightsReqToken) return;" in load
@@ -565,7 +565,7 @@ def test_insights_frontend_request_guard_and_raw_dates_present():
 def test_insights_footer_uses_effective_bounds():
     # The footer must prefer the server-reported effective window so a
     # clamped/swapped range is displayed truthfully.
-    render = _function_body(PANELS_JS, "_renderInsights")
+    render = _function_body(INSIGHTS_JS, "_renderInsights")
     assert "d.effective_start" in render
     assert "d.effective_end" in render
 
@@ -1326,21 +1326,21 @@ def test_insights_model_breakdown_tracks_tokens_cost_and_shares(monkeypatch, tmp
 
 
 def test_insights_frontend_renders_daily_token_chart_and_model_usage_table():
-    assert "daily_tokens" in PANELS_JS
-    assert "insights_daily_tokens" in PANELS_JS
+    assert "daily_tokens" in INSIGHTS_JS
+    assert "insights_daily_tokens" in INSIGHTS_JS
     # Filled-area trend + GitHub-style calendar heatmap replaced the old bars.
-    assert "insights-trend-chart" in PANELS_JS
-    assert "insights-heat-grid" in PANELS_JS
-    assert "insightsHeatSeg" in PANELS_JS
-    assert "insights_model_tokens" in PANELS_JS
-    assert "insights_model_cache" in PANELS_JS
-    assert "insights_cache_hit" in PANELS_JS
+    assert "insights-trend-chart" in INSIGHTS_JS
+    assert "insights-heat-grid" in INSIGHTS_JS
+    assert "insightsHeatSeg" in INSIGHTS_JS
+    assert "insights_model_tokens" in INSIGHTS_JS
+    assert "insights_model_cache" in INSIGHTS_JS
+    assert "insights_cache_hit" in INSIGHTS_JS
     # Cost column is gone: every model reports N/A, so it only widened the table.
-    assert "insights-model-cost" not in PANELS_JS
-    assert "insights_model_share" in PANELS_JS
-    assert "insights_model_team" not in PANELS_JS
-    assert "m.profile || m.team" not in PANELS_JS
-    assert "insights_no_usage_data" in PANELS_JS
+    assert "insights-model-cost" not in INSIGHTS_JS
+    assert "insights_model_share" in INSIGHTS_JS
+    assert "insights_model_team" not in INSIGHTS_JS
+    assert "m.profile || m.team" not in INSIGHTS_JS
+    assert "insights_no_usage_data" in INSIGHTS_JS
 
 
 def test_insights_frontend_has_daily_chart_styles_and_range_switching_hooks():
@@ -1350,22 +1350,22 @@ def test_insights_frontend_has_daily_chart_styles_and_range_switching_hooks():
     assert 'option value="90"' in INDEX_HTML
     assert 'option value="custom"' in INDEX_HTML
     assert "insightsPeriodChange()" in INDEX_HTML
-    assert "/api/insights?" in PANELS_JS
-    assert "qs.set('days', period)" in PANELS_JS
-    assert "qs.set('start'" in PANELS_JS
-    assert "qs.set('end'" in PANELS_JS
+    assert "/api/insights?" in INSIGHTS_JS
+    assert "qs.set('days', period)" in INSIGHTS_JS
+    assert "qs.set('start'" in INSIGHTS_JS
+    assert "qs.set('end'" in INSIGHTS_JS
     assert "insightsCustomRange" in INDEX_HTML
     assert 'type="date"' in INDEX_HTML
     # Raw YYYY-MM-DD date strings are sent to the API (NOT browser-local
     # epoch seconds): the server parses them in its OWN timezone so a remote
     # browser/timezone can never shift the selected calendar day.
-    assert "if (startVal) qs.set('start', startVal)" in PANELS_JS
-    assert "if (endVal) qs.set('end', endVal)" in PANELS_JS
-    assert "new Date(startVal + 'T00:00:00')" not in PANELS_JS
+    assert "if (startVal) qs.set('start', startVal)" in INSIGHTS_JS
+    assert "if (endVal) qs.set('end', endVal)" in INSIGHTS_JS
+    assert "new Date(startVal + 'T00:00:00')" not in INSIGHTS_JS
     # Latest-request guard: a stale in-flight response must not overwrite a
     # newer range.
-    assert "_insightsReqToken" in PANELS_JS
-    assert "reqToken !== _insightsReqToken" in PANELS_JS
+    assert "_insightsReqToken" in INSIGHTS_JS
+    assert "reqToken !== _insightsReqToken" in INSIGHTS_JS
     # Date inputs are accessible by name.
     assert 'aria-label="Start date"' in INDEX_HTML
     assert 'aria-label="End date"' in INDEX_HTML
@@ -1440,7 +1440,7 @@ def _py_bucket(rows):
 
 def test_insights_bucketing_helper_preserves_short_ranges():
     # _bucketDailyTokensForChart must exist in panels.js
-    assert '_bucketDailyTokensForChart' in PANELS_JS
+    assert '_bucketDailyTokensForChart' in INSIGHTS_JS
 
     # 7-day: unchanged (≤ 30 threshold)
     rows7 = _make_daily_rows(7)
@@ -1546,7 +1546,7 @@ def test_insights_bucketing_five_year_window_runs_the_shipped_js_helper(tmp_path
     node = _shutil.which("node")
     if not node:  # pragma: no cover
         pytest.skip("node not available")
-    fn = _function_body(PANELS_JS, "_bucketDailyTokensForChart")
+    fn = _function_body(INSIGHTS_JS, "_bucketDailyTokensForChart")
     assert "Math.ceil(len / 52)" in fn, "the shipped helper must keep the 5-year branch"
 
     # Payload goes through a FILE: 1827 rows would blow the Windows command line.
@@ -1618,16 +1618,16 @@ def test_insights_period_change_preserves_custom_range_and_seeds_default_only_wh
     default 30-day window when entering Custom with empty inputs.
     Static guarantee of MUST-FIX 2 plus runtime probe of the real handler."""
     import json, shutil, subprocess, textwrap
-    period_fn = _function_body(PANELS_JS, "insightsPeriodChange")
+    period_fn = _function_body(INSIGHTS_JS, "insightsPeriodChange")
     # The cap now lives in a shared helper that insightsPeriodChange calls.
-    sync_fn = _function_body(PANELS_JS, "_insightsSyncDateLimits")
+    sync_fn = _function_body(INSIGHTS_JS, "_insightsSyncDateLimits")
     assert "!startEl.value && !endEl.value" in period_fn, "must guard seeding on both inputs empty"
-    assert "Math.ceil(len / 52)" in PANELS_JS, "panels.js must use Math.ceil(len/52) for >365"
+    assert "Math.ceil(len / 52)" in INSIGHTS_JS, "panels.js must use Math.ceil(len/52) for >365"
     # r1 UX (2026-10-13): the row no longer wraps side by side, so the
     # wrap-before-clipping min-width floor is gone - each input is full width.
     assert '#insightsCustomRange input[type="date"]{width:100%;min-width:0;' in STYLE_CSS
-    assert "insights_footer_range" in PANELS_JS
-    assert "t('insights_footer_range')" in PANELS_JS
+    assert "insights_footer_range" in INSIGHTS_JS
+    assert "t('insights_footer_range')" in INSIGHTS_JS
     node = shutil.which("node")
     if not node:
         import pytest as _pytest
@@ -1680,7 +1680,7 @@ def test_insights_period_change_preserves_custom_range_and_seeds_default_only_wh
 
 
 def test_insights_render_loop_uses_bucket_helper():
-    src = PANELS_JS
+    src = INSIGHTS_JS
     daily_section_start = src.find('// Daily token trend')
     daily_section_end = src.find('// Models table', daily_section_start)
     daily_section = src[daily_section_start:daily_section_end]
@@ -1700,7 +1700,7 @@ def test_insights_css_chart_shrink_safe():
 
 def test_insights_mobile_layout_stacks_usage_grid():
     # Token Breakdown + Models stack on mobile instead of overflowing sideways.
-    assert 'insights-bottom' in PANELS_JS
+    assert 'insights-bottom' in INSIGHTS_JS
     assert '@media (max-width:760px)' in STYLE_CSS
     assert '.insights-bottom' in STYLE_CSS
     assert 'grid-template-columns:1fr' in STYLE_CSS
@@ -1709,7 +1709,7 @@ def test_insights_mobile_layout_stacks_usage_grid():
 def test_insights_mobile_models_table_has_contained_overflow():
     # The model breakdown is a donut + legend now; on narrow widths it stacks
     # instead of squeezing a wide table past the scrollport.
-    assert 'insights-model-pie' in PANELS_JS
+    assert 'insights-model-pie' in INSIGHTS_JS
     assert 'flex-direction:column;align-items:stretch' in STYLE_CSS, \
         'the pie + legend must stack on mobile'
 
@@ -2627,11 +2627,11 @@ def test_insights_unavailable_custom_range_discloses_the_fall_back():
         assert rule in STYLE_CSS, f"missing stylesheet rule: {rule}"
     # The disclosure is computed from what the server actually served, not from
     # the selector alone.
-    assert "const fellBack = !!(periodSel && periodSel.value === 'custom' && d.mode !== 'custom');" in PANELS_JS
-    assert "t('insights_range_fallback').replace('{days}', d.period_days)" in PANELS_JS
-    assert "rangeNoteEl.classList.toggle('is-visible', fellBack)" in PANELS_JS
-    assert "dateEl.setAttribute('aria-invalid', 'true')" in PANELS_JS
-    assert "dateEl.removeAttribute('aria-invalid')" in PANELS_JS
+    assert "const fellBack = !!(periodSel && periodSel.value === 'custom' && d.mode !== 'custom');" in INSIGHTS_JS
+    assert "t('insights_range_fallback').replace('{days}', d.period_days)" in INSIGHTS_JS
+    assert "rangeNoteEl.classList.toggle('is-visible', fellBack)" in INSIGHTS_JS
+    assert "dateEl.setAttribute('aria-invalid', 'true')" in INSIGHTS_JS
+    assert "dateEl.removeAttribute('aria-invalid')" in INSIGHTS_JS
 
 
 def test_insights_date_inputs_are_capped_at_today():
@@ -2644,11 +2644,11 @@ def test_insights_date_inputs_are_capped_at_today():
     focused Chromium date input (even to the same string), so typing a date
     through the segments left both fields empty and the request lost its range.
     """
-    cap = _function_body(PANELS_JS, "_insightsSyncDateLimits")
+    cap = _function_body(INSIGHTS_JS, "_insightsSyncDateLimits")
     assert "const today = _toDateLocal(new Date());" in cap
     assert "if (startEl.max !== today) startEl.max = today;" in cap
     assert "if (endEl.max !== today) endEl.max = today;" in cap
-    assert "startEl.max = endEl.max = _toDateLocal" not in PANELS_JS, \
+    assert "startEl.max = endEl.max = _toDateLocal" not in INSIGHTS_JS, \
         "an unconditional max write resets the focused date input's segment editor"
 
 
@@ -2666,12 +2666,12 @@ def test_insights_date_cap_refreshes_on_focus_and_on_every_refresh():
     import subprocess
     import textwrap
 
-    helper = _function_body(PANELS_JS, "_insightsSyncDateLimits")
+    helper = _function_body(INSIGHTS_JS, "_insightsSyncDateLimits")
     assert "if (startEl.max !== today) startEl.max = today;" in helper, \
         "the cap must live in the shared helper"
-    assert "_insightsSyncDateLimits()" in _function_body(PANELS_JS, "insightsPeriodChange"), \
+    assert "_insightsSyncDateLimits()" in _function_body(INSIGHTS_JS, "insightsPeriodChange"), \
         "entering Custom must still cap the controls"
-    assert "_insightsSyncDateLimits()" in _function_body(PANELS_JS, "loadInsights"), \
+    assert "_insightsSyncDateLimits()" in _function_body(INSIGHTS_JS, "loadInsights"), \
         "a refresh must re-cap the controls (yesterday must not survive midnight)"
     for eid in ("insightsStart", "insightsEnd"):
         assert 'onfocus="_insightsSyncDateLimits()"' in _open_tag_source(INDEX_HTML, eid), \
@@ -2723,7 +2723,7 @@ def test_insights_date_cap_rewrites_max_only_when_the_day_changes():
     """
     import shutil, subprocess, textwrap
 
-    helper = _function_body(PANELS_JS, "_insightsSyncDateLimits")
+    helper = _function_body(INSIGHTS_JS, "_insightsSyncDateLimits")
     assert "startEl.max = endEl.max = _toDateLocal" not in helper, \
         "the unconditional write is what reset the focused segment editor"
     node = shutil.which("node")

@@ -16940,6 +16940,7 @@ _SHELL_ASSET_FILES: tuple[str, ...] = (
     "messages.js",
     "sessions.js",
     "panels.js",
+    "insights.js",  # versioned on-demand asset; never in shell precache
     "commands.js",
     "icons.js",
     "i18n.js",

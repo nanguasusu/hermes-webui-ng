@@ -44,6 +44,9 @@ const SHELL_ASSETS = [
   './manifest.json',
 ];
 
+// Optional panels can be cached on first use without downloading them at install.
+const ON_DEMAND_ASSETS = ['./static/insights.js' + VQ];
+
 function deleteOldShellCaches() {
   return caches.keys().then((keys) =>
     Promise.all(
@@ -80,7 +83,7 @@ self.addEventListener('activate', (event) => {
 // - API calls (/api/*, /stream) → always network (never cache)
 // - Login assets → always network (never cache stale auth code)
 // - Page navigations → network-first so auth redirects/cookies are honored
-// - Shell assets → network-first with cache fallback
+// - Shell / requested on-demand assets → network-first with cache fallback
 // - Everything else → network-only
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
@@ -143,7 +146,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Only explicit shell assets are cached. Everything else should hit the
+  // Only explicit shell and on-demand assets are cached. Everything else should hit the
   // network so stale one-off files (especially auth/login scripts) do not get
   // trapped in CacheStorage until a manual cache clear.
   const scopePath = new URL(self.registration.scope).pathname;
@@ -151,7 +154,7 @@ self.addEventListener('fetch', (event) => {
     ? url.pathname.slice(scopePath.length)
     : url.pathname.replace(/^\/+/, '');
   const shellPath = './' + relPath.replace(/^\/+/, '') + url.search;
-  if (!SHELL_ASSETS.includes(shellPath)) return;
+  if (!SHELL_ASSETS.includes(shellPath) && !ON_DEMAND_ASSETS.includes(shellPath)) return;
 
   // Shell assets: network-first with cache fallback. This keeps offline support
   // but avoids executing stale JS/CSS after a local hotfix when WEBUI_VERSION

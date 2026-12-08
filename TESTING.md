@@ -1,5 +1,17 @@
 # Hermes Web UI: Browser Testing Plan
 
+## Optional startup assets
+
+Run `./scripts/test.sh -q tests/test_lazy_startup_assets.py tests/test_insights.py tests/test_embedded_workspace_terminal.py tests/test_pwa_manifest_sw.py`.
+The Node fixtures cover concurrent opens, dependency failure/retry and terminal
+cancellation before spawn. For browser verification, use a fresh profile and
+the Network panel: a normal chat load must not request xterm or `insights.js`;
+open Usage Analytics and use `/terminal` in a local test workspace to load
+each feature. The Insights JS uses the same shell version stamp, but the
+service worker caches it only once requested, not during install. App-shell
+cache fallback does not make the analytics API, terminal or CDN available
+without a network.
+
 ## Shared Simplified Chinese interface
 
 Run `./scripts/test.sh tests/test_shared_chinese_ui.py -q` with Playwright and

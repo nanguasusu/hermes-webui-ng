@@ -21,6 +21,7 @@ const TERMINAL_UI={
   fontLoadGeneration:0,
   fontLoadRequest:null,
   inputQueues:new Map(),
+  assetLoadOwner:null,
 };
 
 const TERMINAL_HEIGHT_DEFAULT=260;
@@ -271,14 +272,55 @@ function _xtermReady(){
   return typeof window.Terminal==='function';
 }
 
+// Preserve the versions, integrity hashes and CORS mode used by the app shell,
+// but do not put xterm on the chat page's startup path.
+const _xtermAssetLoads=new Map();
+
+function _loadXtermAsset(path,integrity,ready){
+  if(_xtermAssetLoads.has(path))return _xtermAssetLoads.get(path);
+  const el=document.createElement(ready?'script':'link');
+  const url='https://cdn.jsdelivr.net/npm/'+path;
+  const load=new Promise((resolve,reject)=>{
+    el.integrity=integrity;
+    el.crossOrigin='anonymous';
+    el.onload=()=>{
+      if(!ready||ready())resolve();
+      else reject(new Error(path));
+    };
+    el.onerror=()=>reject(new Error(path));
+    if(ready)el.src=url;
+    else{el.rel='stylesheet';el.href=url;}
+    document.head.appendChild(el);
+  }).catch(error=>{
+    el.remove();
+    _xtermAssetLoads.delete(path);
+    throw error;
+  });
+  _xtermAssetLoads.set(path,load);
+  return load;
+}
+
+async function _loadXtermAssets(){
+  const css=_loadXtermAsset('xterm@5.3.0/css/xterm.css',
+    'sha384-LJcOxlx9IMbNXDqJ2axpfEQKkAYbFjJfhXexLfiRJhjDU81mzgkiQq8rkV0j6dVh');
+  const scripts=_loadXtermAsset('xterm@5.3.0/lib/xterm.js',
+    'sha384-/nfmYPUzWMS6v2atn8hbljz7NE0EI1iGx34lJaNzyVjWGDzMv+ciUZUeJpKA3Glc',_xtermReady)
+    .then(()=>Promise.allSettled([
+      _loadXtermAsset('xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js',
+        'sha384-AQLWHRKAgdTxkolJcLOELg4E9rE89CPE2xMy3tIRFn08NcGKPTsELdvKomqji+DL',
+        ()=>typeof window.FitAddon?.FitAddon==='function'),
+      _loadXtermAsset('xterm-addon-web-links@0.9.0/lib/xterm-addon-web-links.js',
+        'sha384-U4fBROT3kCM582gaYiNaOSQiJbXPzd9SfR1598Y7yeGSYVBzikXrNg0XyuU+mOnl',
+        ()=>typeof window.WebLinksAddon?.WebLinksAddon==='function'),
+    ]));
+  await Promise.all([css,scripts]);
+}
+
 function _ensureXterm(){
   const {surface}= _terminalEls();
   if(!surface)return null;
   if(TERMINAL_UI.term)return TERMINAL_UI.term;
-  if(!_xtermReady()){
-    surface.textContent='Terminal library failed to load. Check network access to cdn.jsdelivr.net.';
-    return null;
-  }
+  if(!_xtermReady())return null;
   const theme=_terminalTheme();
   const fontFamily=_terminalMonoFont();
   const term=new window.Terminal({
@@ -528,8 +570,10 @@ function syncTerminalButton(){
   const {toggle}= _terminalEls();
   const currentSid=_terminalSessionId();
   const currentWorkspace=S.session&&S.session.workspace;
-  if(TERMINAL_UI.open&&TERMINAL_UI.sessionId&&(currentSid!==TERMINAL_UI.sessionId||currentWorkspace!==TERMINAL_UI.workspace)){
-    closeComposerTerminal(TERMINAL_UI.sessionId);
+  const loading=TERMINAL_UI.assetLoadOwner;
+  const owner=loading||{sid:TERMINAL_UI.sessionId,workspace:TERMINAL_UI.workspace};
+  if(TERMINAL_UI.open&&owner.sid&&(currentSid!==owner.sid||currentWorkspace!==owner.workspace)){
+    closeComposerTerminal(owner.sid);
   }
   if(!toggle)return;
   const hasWorkspace=!!(S.session&&S.session.workspace);
@@ -625,6 +669,29 @@ async function _startComposerTerminal(restart=false){
     syncTerminalButton();
     return;
   }
+  if(!TERMINAL_UI.term){
+    // Restart while the first open is loading must not start a second shell.
+    // Close/reopen or a workspace switch invalidates just this pane's claim,
+    // not the shared download; a newly opened pane can reuse it.
+    if(TERMINAL_UI.assetLoadOwner)return;
+    const owner={sid,workspace:S.session.workspace};
+    TERMINAL_UI.assetLoadOwner=owner;
+    const {surface}=_terminalEls();
+    if(surface)surface.textContent=t('loading');
+    const stillCurrent=()=>TERMINAL_UI.assetLoadOwner===owner&&TERMINAL_UI.open
+      &&_terminalSessionId()===sid&&S.session?.workspace===owner.workspace;
+    try{
+      await _loadXtermAssets();
+      if(!stillCurrent()||S.terminalRemoteBackend)return;
+      if(surface)surface.textContent='';
+    }catch(_){
+      if(!stillCurrent())return;
+      if(surface)surface.textContent=t('terminal_library_load_failed');
+      throw new Error(t('terminal_library_load_failed'));
+    }finally{
+      if(TERMINAL_UI.assetLoadOwner===owner)TERMINAL_UI.assetLoadOwner=null;
+    }
+  }
   const term=_ensureXterm();
   if(!term)return;
   _fitTerminal();
@@ -681,7 +748,7 @@ async function toggleComposerTerminal(force){
     }
     try{
       await _startComposerTerminal(false);
-      focusComposerTerminalInput();
+      if(TERMINAL_UI.open&&!TERMINAL_UI.collapsed)focusComposerTerminalInput();
     }catch(e){
       showToast(t('terminal_start_failed')+e.message,3200,'error');
     }
@@ -744,11 +811,13 @@ function _disposeXterm(){
 async function closeComposerTerminal(sessionId,opts){
   opts=opts||{};
   const sid=sessionId||TERMINAL_UI.sessionId||_terminalSessionId();
+  const awaitingFirstShell=!!TERMINAL_UI.assetLoadOwner;
+  TERMINAL_UI.assetLoadOwner=null;
   if(TERMINAL_UI.source){
     try{if(TERMINAL_UI.source&&TERMINAL_UI.source.readyState!==2)TERMINAL_UI.source.close();}catch(_){}
     TERMINAL_UI.source=null;
   }
-  if(sid&&!opts.skipApi){
+  if(sid&&!opts.skipApi&&!awaitingFirstShell){
     api('/api/terminal/close',{method:'POST',body:JSON.stringify({session_id:sid})}).catch(()=>{});
   }
   const {panel}= _terminalEls();

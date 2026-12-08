@@ -79,6 +79,8 @@ actions. The topbar remains focused on conversation context and the workspace/fi
       sessions.js          Session CRUD, list rendering, collapsible groups, search, SSE sync
       messages.js          send(), SSE event handlers, approval/clarify, transcript, recovery
       panels.js            Cron, skills, memory, profiles, todo, settings (Control Center)
+      insights.js          Usage Analytics requests and charts, loaded on first use
+      terminal.js          Embedded workspace terminal, loads xterm dependencies on first use
       commands.js          Slash command registry, parser, autocomplete dropdown
       boot.js              Event wiring, mobile nav, voice input, theme/skin boot, bfcache handler
       onboarding.js        First-run wizard overlay, provider setup flow
