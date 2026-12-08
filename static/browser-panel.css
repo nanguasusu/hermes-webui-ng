@@ -117,24 +117,18 @@
 
 .browser-panel-stage.is-live .browser-panel-placeholder { display: none; }
 
-/* 全屏 + 横屏：整块画面按 cover 缩放居中，裁掉多余边而不是留黑边。 */
-.browser-panel-stage.is-cover .browser-panel-frame {
-  inset: 50% auto auto 50%;
-  width: var(--cover-w);
-  height: var(--cover-h);
-  margin-left: calc(var(--cover-w) / -2);
-  margin-top: calc(var(--cover-h) / -2);
-  transform: scale(var(--cover-scale));
-  transform-origin: center;
-}
-
 .browser-panel-frame {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 50%;
+  top: 50%;
+  width: 1440px;
+  height: 900px;
+  margin-left: -720px;
+  margin-top: -450px;
   border: 0;
   background: var(--sidebar);
+  transform: scale(var(--frame-scale, .3));
+  transform-origin: center;
 }
 
 .browser-panel-resize {

@@ -74,49 +74,21 @@
 
   // 全屏 + 手机横屏时，把 1440×900 的画面按 cover 缩放铺满整块视口
   // （保留 iframe 内部完整分辨率，只在外层裁切，触摸坐标仍由浏览器正确映射）。
-  // Selkies 会把 video 固定成加载时的显示尺寸（547×342），外层再缩放就只剩中间一小块。
-  // cover 时让 video/触摸层也铺满 iframe 视口（视口已按原始分辨率设为 1440×900）。
-  // 幂等注入：Selkies 内部文档可能被替换，检查当前文档是否已有样式。
-  function ensureCoverStyle(viewer) {
-    if (!viewer || viewer.getElementById('hermes-cover-style')) return;
-    const style = viewer.createElement('style');
-    style.id = 'hermes-cover-style';
-    style.textContent = `
-      body.hermes-cover #videoStream,
-      body.hermes-cover #overlayInput,
-      body.hermes-cover .video-container {
-        position: absolute !important;
-        inset: 0 !important;
-        width: 100vw !important;
-        height: 100vh !important;
-        max-width: none !important;
-        max-height: none !important;
-        object-fit: fill !important;
-        transform: none !important;
-      }
-    `;
-    (viewer.head || viewer.documentElement).append(style);
+  // 全屏 + 手机横屏时用 cover（裁边铺满），其余情况用 contain（完整画面）。
+  // iframe 自身固定 1440×900（与 Selkies 输出一致），只在外层缩放，
+  // 不去改内部 video 尺寸——那样会让 Selkies 的局部刷新坐标错位，产生重影。
+  function renderFit() {
+    if (!frame || !stage.clientWidth || !stage.clientHeight) return;
+    const cover = panel.classList.contains('is-fullscreen')
+      && window.matchMedia('(orientation: landscape)').matches;
+    const scale = cover
+      ? Math.max(stage.clientWidth / 1440, stage.clientHeight / 900)
+      : Math.min(stage.clientWidth / 1440, stage.clientHeight / 900);
+    stage.style.setProperty('--frame-scale', scale);
   }
 
   function renderCover() {
-    const active = Boolean(frame) && panel.classList.contains('is-fullscreen')
-      && window.matchMedia('(orientation: landscape)').matches;
-    const viewer = active ? frame.contentDocument : null;
-    const video = viewer?.getElementById('videoStream');
-    const width = video?.videoWidth;
-    const height = video?.videoHeight;
-    const ready = Boolean(active && width && height && stage.clientWidth && stage.clientHeight);
-    if (ready) ensureCoverStyle(viewer);
-    viewer?.body?.classList.toggle('hermes-cover', Boolean(ready));
-    if (!ready) {
-      stage.classList.remove('is-cover');
-      return;
-    }
-    const scale = Math.max(stage.clientWidth / width, stage.clientHeight / height);
-    stage.style.setProperty('--cover-w', width + 'px');
-    stage.style.setProperty('--cover-h', height + 'px');
-    stage.style.setProperty('--cover-scale', scale);
-    stage.classList.add('is-cover');
+    renderFit();
   }
 
   window.addEventListener('resize', renderCover);
@@ -222,28 +194,13 @@
   fullscreen.addEventListener('click', async () => {
     const expanded = !panel.classList.contains('is-fullscreen');
     setExpanded(expanded);
-    if (!expanded) {
-      if (document.fullscreenElement) {
-        try { await document.exitFullscreen(); } catch {}
-      }
-      return;
-    }
-    // 手机浏览器不一定允许任意元素全屏：面板不行就退到文档根节点。
-    try {
-      if (panel.requestFullscreen) await panel.requestFullscreen();
-      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-      else throw new Error('unsupported');
-      // 竖屏手机看横屏桌面全是黑边：进全屏后顺手锁横屏（退出全屏会自动解锁）。
+    // 不用原生 Fullscreen API：安卓 Chrome 会弹「拖动顶部退出全屏」的系统提示，
+    // 在面板里很碍事。改成页面内全屏 + 尝试锁横屏（失败就手动横屏）。
+    if (expanded) {
       try { await screen.orientation?.lock?.('landscape'); } catch {}
-      renderCover();
-    } catch {
-      setExpanded(false);
-      showToast('这个浏览器不支持网页全屏，横屏使用即可', 3000);
+    } else {
+      try { screen.orientation?.unlock?.(); } catch {}
     }
-  });
-
-  document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) setExpanded(false);
   });
 
   document.addEventListener('keydown', (event) => {
