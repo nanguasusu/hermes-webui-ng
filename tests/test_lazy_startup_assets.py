@@ -29,7 +29,8 @@ def test_insights_module_is_versioned_but_not_in_the_precache():
     assert 'data-insights-src="static/insights.js?v=__WEBUI_VERSION__"' in html
     precache = sw.split("const SHELL_ASSETS = [", 1)[1].split("];", 1)[0]
     assert "insights.js" not in precache
-    assert "const ON_DEMAND_ASSETS = ['./static/insights.js' + VQ]" in sw
+    on_demand = sw.split("const ON_DEMAND_ASSETS = [", 1)[1].split("];", 1)[0]
+    assert "'./static/insights.js' + VQ" in on_demand
     assert "ON_DEMAND_ASSETS.includes(shellPath)" in sw
     versioned_assets = routes.split("_SHELL_ASSET_FILES:", 1)[1].split("def _shell_asset_stamp", 1)[0]
     assert '"insights.js"' in versioned_assets
@@ -138,8 +139,9 @@ async function tick(){for(let i=0;i<12;i++)await Promise.resolve();}
   assert.equal(f.tags.length,2);
   assert.equal(f.starts().length,0);
   assert.equal(f.surface.textContent,'loading');
-  assert.equal(f.core().crossOrigin,'anonymous');
-  assert.match(f.core().integrity,/^sha384-/);
+  assert.equal(f.core().src,'static/vendor/xterm/5.3.0/lib/xterm.js');
+  assert.equal(f.css().href,'static/vendor/xterm/5.3.0/css/xterm.css');
+  assert.doesNotMatch(terminal,/cdn\.jsdelivr\.net/);
   await f.ctx.cmdTerminal();
   await f.ctx.restartComposerTerminal();
   assert.equal(f.tags.length,2);

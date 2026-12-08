@@ -47,7 +47,15 @@ const SHELL_ASSETS = [
 ];
 
 // Optional panels can be cached on first use without downloading them at install.
-const ON_DEMAND_ASSETS = ['./static/insights.js' + VQ];
+// The vendored xterm bundle follows the same rule: the terminal is the only
+// consumer, and it loads the assets itself on first open.
+const ON_DEMAND_ASSETS = [
+  './static/insights.js' + VQ,
+  './static/vendor/xterm/5.3.0/css/xterm.css',
+  './static/vendor/xterm/5.3.0/lib/xterm.js',
+  './static/vendor/xterm/5.3.0/addons/xterm-addon-fit.js',
+  './static/vendor/xterm/5.3.0/addons/xterm-addon-web-links.js',
+];
 
 function deleteOldShellCaches() {
   return caches.keys().then((keys) =>

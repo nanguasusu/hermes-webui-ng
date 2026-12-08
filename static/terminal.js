@@ -272,17 +272,17 @@ function _xtermReady(){
   return typeof window.Terminal==='function';
 }
 
-// Preserve the versions, integrity hashes and CORS mode used by the app shell,
-// but do not put xterm on the chat page's startup path.
+// xterm and its addons are vendored under static/vendor/xterm/5.3.0/ — byte
+// identical to the previously pinned CDN build — so the terminal never depends
+// on a public CDN and still stays off the chat page's startup path.
+const XTERM_VENDOR='static/vendor/xterm/5.3.0/';
 const _xtermAssetLoads=new Map();
 
-function _loadXtermAsset(path,integrity,ready){
+function _loadXtermAsset(path,ready){
   if(_xtermAssetLoads.has(path))return _xtermAssetLoads.get(path);
   const el=document.createElement(ready?'script':'link');
-  const url='https://cdn.jsdelivr.net/npm/'+path;
+  const url=XTERM_VENDOR+path;
   const load=new Promise((resolve,reject)=>{
-    el.integrity=integrity;
-    el.crossOrigin='anonymous';
     el.onload=()=>{
       if(!ready||ready())resolve();
       else reject(new Error(path));
@@ -301,16 +301,12 @@ function _loadXtermAsset(path,integrity,ready){
 }
 
 async function _loadXtermAssets(){
-  const css=_loadXtermAsset('xterm@5.3.0/css/xterm.css',
-    'sha384-LJcOxlx9IMbNXDqJ2axpfEQKkAYbFjJfhXexLfiRJhjDU81mzgkiQq8rkV0j6dVh');
-  const scripts=_loadXtermAsset('xterm@5.3.0/lib/xterm.js',
-    'sha384-/nfmYPUzWMS6v2atn8hbljz7NE0EI1iGx34lJaNzyVjWGDzMv+ciUZUeJpKA3Glc',_xtermReady)
+  const css=_loadXtermAsset('css/xterm.css');
+  const scripts=_loadXtermAsset('lib/xterm.js',_xtermReady)
     .then(()=>Promise.allSettled([
-      _loadXtermAsset('xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js',
-        'sha384-AQLWHRKAgdTxkolJcLOELg4E9rE89CPE2xMy3tIRFn08NcGKPTsELdvKomqji+DL',
+      _loadXtermAsset('addons/xterm-addon-fit.js',
         ()=>typeof window.FitAddon?.FitAddon==='function'),
-      _loadXtermAsset('xterm-addon-web-links@0.9.0/lib/xterm-addon-web-links.js',
-        'sha384-U4fBROT3kCM582gaYiNaOSQiJbXPzd9SfR1598Y7yeGSYVBzikXrNg0XyuU+mOnl',
+      _loadXtermAsset('addons/xterm-addon-web-links.js',
         ()=>typeof window.WebLinksAddon?.WebLinksAddon==='function'),
     ]));
   await Promise.all([css,scripts]);

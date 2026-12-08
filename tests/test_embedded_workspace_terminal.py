@@ -30,7 +30,16 @@ def test_terminal_is_opened_by_slash_command_not_permanent_composer_icon():
     assert 'static/terminal.js' in html
     assert './static/terminal.js' in sw
     assert "cdn.jsdelivr.net/npm/xterm" not in html
-    assert "xterm@5.3.0" in _read("static/terminal.js")
+    terminal_js = _read("static/terminal.js")
+    assert "static/vendor/xterm/5.3.0/" in terminal_js
+    assert "cdn.jsdelivr.net" not in terminal_js
+    for asset in (
+        "css/xterm.css",
+        "lib/xterm.js",
+        "addons/xterm-addon-fit.js",
+        "addons/xterm-addon-web-links.js",
+    ):
+        assert (REPO_ROOT / "static/vendor/xterm/5.3.0" / asset).is_file(), asset
 
 
 def test_terminal_surface_uses_composer_flyout_card_pattern():
