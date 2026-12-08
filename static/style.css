@@ -1546,20 +1546,6 @@
   .app-titlebar-profile-icon{display:inline-flex;align-items:center;flex-shrink:0;}
   .app-titlebar-profile-label{max-width:80px;overflow:hidden;text-overflow:ellipsis;}
   .app-titlebar-profile-chevron{display:inline-flex;align-items:center;flex-shrink:0;opacity:.5;}
-  .system-health-panel.insights-card{display:flex;flex-direction:column;gap:12px;color:var(--muted);}
-  .system-health-panel.unavailable{display:none;}
-  .system-health-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;}
-  .system-health-sub{font-size:11px;color:var(--muted);margin-top:-4px;}
-  .system-health-dot{width:7px;height:7px;border-radius:999px;background:var(--accent);box-shadow:0 0 0 3px var(--accent-bg);opacity:.88;}
-  .system-health-panel.loading .system-health-dot{background:var(--muted);box-shadow:none;opacity:.55;}
-  .system-health-status{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:700;border:1px solid var(--border);color:var(--muted);background:var(--surface);white-space:nowrap;}
-  .system-health-metrics{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:10px;min-width:0;}
-  .system-health-metric{min-width:0;display:flex;flex-direction:column;gap:5px;padding:10px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);}
-  .system-health-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;line-height:1;color:var(--muted);}
-  .system-health-value{font-variant-numeric:tabular-nums;color:var(--text);font-weight:650;}
-  .system-health-bar{height:5px;overflow:hidden;border-radius:999px;background:color-mix(in srgb,var(--border) 70%,transparent);border:1px solid color-mix(in srgb,var(--border) 75%,transparent);}
-  .system-health-bar-fill{height:100%;width:0%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),var(--accent-hover));transition:width .25s ease;}
-  .system-health-foot{font-size:11px;color:var(--muted);line-height:1.45;opacity:.82;}
   .app-titlebar-icon{display:inline-flex;align-items:center;color:var(--accent);}
   .app-titlebar-title{font-size:12px;font-weight:600;color:var(--text);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60vw;}
   .app-titlebar-sub{font-size:10px;color:var(--muted);background:var(--hover-bg);padding:2px 7px;border-radius:4px;font-family:var(--font-mono);white-space:nowrap;flex-shrink:0;}
@@ -3484,11 +3470,6 @@
     .app-titlebar:has(.topbar-source-badge) .app-titlebar-profile{width:44px;height:44px;padding:0;justify-content:center;}
     .app-titlebar:has(.topbar-source-badge) .app-titlebar-profile-label{display:none;}
     .app-titlebar-title.long-pressing{opacity:.6;transition:opacity .1s;}
-    .system-health-panel.insights-card{gap:10px;padding:12px;}
-    .system-health-head{align-items:flex-start;}
-    .system-health-metrics{grid-template-columns:1fr;gap:8px;}
-    .system-health-label{font-size:10px;gap:4px;}
-    .system-health-bar{height:4px;}
     /* Scrim backdrop: dims the conversation behind the drawer and swallows the
        tap that dismisses it. Driven by :has() so every open path (hamburger,
        left-edge swipe, a rail click that switches panels in panels.js) gets the
@@ -3727,7 +3708,6 @@
     .card{width:90vw;max-width:320px;padding:28px 24px;}
   }
 
-
 /* ── Workspace dropdown (topbar) ── */
 .ws-chip{user-select:none;}
 .ws-dropdown{display:none;position:absolute;bottom:calc(100% + 4px);left:0;right:0;min-width:200px;background:var(--surface);border:1px solid var(--border2);border-radius:10px;box-shadow:0 -4px 24px rgba(0,0,0,.4);z-index:200;overflow:hidden;max-height:320px;overflow-y:auto;}
@@ -3952,7 +3932,6 @@ body.tts-enabled .msg-tts-btn{display:inline-flex;align-items:center;}
 
 /* Smooth hover on file items */
 
-
 /* Sidebar section padding: give the session-section breathing room */
 .sidebar-section{padding:10px 12px 6px;}
 
@@ -4003,8 +3982,6 @@ body.tts-enabled .msg-tts-btn{display:inline-flex;align-items:center;}
 
 /* Topbar: border should match the subtle sidebar border */
 :root.dark .topbar{border-bottom:1px solid rgba(255,255,255,.07);}
-
-
 
 /* Suggestion grid: consistent width */
 .suggestion-grid{width:100%;max-width:400px;}
@@ -6050,7 +6027,6 @@ main.main > #mainPlugin{display:none;}
   background:color-mix(in srgb, var(--error) 10%, transparent);
 }
 
-
 /* ── Plugin visibility cards ── */
 #pluginsList{gap:12px;}
 .plugin-card .provider-card-body{display:block;}
@@ -7466,46 +7442,10 @@ main.main.showing-insights > #mainInsights{display:flex;overflow-y:auto;}
   .insights-usage-grid{grid-template-columns:minmax(160px,1fr) minmax(0,3fr);}
 }
 .insights-card{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:16px;}
-.wiki-status-card{margin-bottom:16px;}
-.wiki-status-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;}
-.wiki-status-sub{font-size:11px;color:var(--muted);margin-top:-4px;}
-.wiki-status-badge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:700;border:1px solid var(--border);color:var(--muted);background:var(--surface);}
-.wiki-status-badge.ok{color:var(--accent-text);background:var(--accent-bg);border-color:var(--accent-bg-strong);}
-.wiki-status-badge.warn{color:#e8a030;background:rgba(232,160,48,.12);border-color:rgba(232,160,48,.28);}
-.wiki-status-badge.err{color:var(--error,#e05);background:color-mix(in srgb,var(--error,#e05) 10%,transparent);border-color:color-mix(in srgb,var(--error,#e05) 30%,transparent);}
-.wiki-status-note{font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px;}
-.wiki-status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px;}
-.wiki-status-grid div{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);min-width:0;}
-.wiki-status-grid span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
-.wiki-status-grid strong{font-size:13px;color:var(--text);font-weight:650;overflow-wrap:anywhere;}
-.wiki-status-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px;}
-.wiki-status-footer a{color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap;}
-.wiki-status-footer a:hover{text-decoration:underline;}
-.skill-usage-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:10px;}
-.skill-usage-sub{font-size:11px;color:var(--muted);margin-top:-4px;}
-.skill-usage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px;}
-.skill-usage-grid div{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);min-width:0;}
-.skill-usage-grid span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
-.skill-usage-grid strong{font-size:13px;color:var(--text);font-weight:650;overflow-wrap:anywhere;}
-.skill-usage-table .insights-table-head,
-.skill-usage-table .insights-table-row{grid-template-columns:minmax(90px,1.5fr) 60px 60px 58px 52px;gap:8px;align-items:center;}
 .insights-card-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:10px;}
 .insights-table{width:100%;font-size:12px;}
 .insights-table-head{display:grid;grid-template-columns:1fr 80px;padding:4px 0;border-bottom:1px solid var(--border);font-weight:600;color:var(--muted);font-size:11px;}
 .insights-table-row{display:grid;grid-template-columns:1fr 80px;padding:6px 0;border-bottom:1px solid var(--border,.05);}
-.insights-model-table .insights-table-head,.insights-model-table .insights-table-row{grid-template-columns:minmax(80px,1.4fr) 56px 64px 54px 48px;gap:8px;align-items:center;}
-.insights-model-health-card{padding:0;}
-.insights-model-health-card>summary{cursor:pointer;padding:12px 14px;}
-.insights-model-health-card>summary .insights-card-title{display:inline-block;margin-bottom:0;}
-.insights-model-health-card[open]>summary{padding-bottom:8px;}
-.insights-model-health-card .insights-model-health-table{padding:0 14px 12px;}
-.insights-model-health-table{overflow-x:auto;display:block;}
-.insights-model-health-table .insights-table-head,.insights-model-health-table .insights-table-row{grid-template-columns:minmax(130px,1.5fr) 86px 92px minmax(150px,1.4fr);gap:8px;align-items:center;min-width:540px;}
-.insights-model-health-replacement{overflow-wrap:anywhere;color:var(--muted);}
-.insights-model-cost,.insights-model-tokens{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text);}
-.insights-model-cache{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text);}
-.insights-model-cache-empty{color:var(--muted);font-weight:400;}
-.insights-model-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:var(--text);}
 .insights-empty{font-size:12px;color:var(--muted);padding:12px 0;}
 .insights-daily-token-chart{height:180px;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;align-items:end;padding:6px 0 2px;border-bottom:1px solid var(--border);overflow:hidden;max-width:100%;}
 .insights-daily-bar{min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;}
@@ -7537,9 +7477,6 @@ main.main.showing-insights > #mainInsights{display:flex;overflow-y:auto;}
   .insights-usage-grid .insights-card {
     min-width: 0;
     overflow-x: auto;
-  }
-  .insights-model-table {
-    min-width: 360px;
   }
 }
 

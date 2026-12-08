@@ -103,6 +103,7 @@ def test_api_rejects_hung_fetch_with_timeout_and_toast():
         global.location={{href:'http://example.test/hermes/',pathname:'/hermes/',search:''}};
         global.window={{location:global.location}};
         global.showToast=(msg,ms,type)=>events.push({{msg:String(msg),ms,type}});
+            global.t=(k,...a)=>{{const M={{workspace_retry_timeout:'Request timed out',update_lock_request_failure:'Lock-check request failed: {{0}}'}};return (M[k]||String(k)).replace(/\{{(\d+)\}}/g,(m,i)=>a[i]!==undefined?String(a[i]):m);}};
         global.fetch=(url,opts)=>new Promise(()=>{{
           if(opts&&opts.signal)opts.signal.addEventListener('abort',()=>events.push({{aborted:true}}));
         }});
@@ -135,6 +136,7 @@ def test_api_rejects_stalled_response_body_with_timeout():
         global.location={{href:'http://example.test/hermes/',pathname:'/hermes/',search:''}};
         global.window={{location:global.location}};
         global.showToast=(msg,ms,type)=>events.push({{msg:String(msg),ms,type}});
+            global.t=(k,...a)=>{{const M={{workspace_retry_timeout:'Request timed out',update_lock_request_failure:'Lock-check request failed: {{0}}'}};return (M[k]||String(k)).replace(/\{{(\d+)\}}/g,(m,i)=>a[i]!==undefined?String(a[i]):m);}};
         global.fetch=(url,opts)=>Promise.resolve({{
           ok:true,
           headers:{{get:()=> 'application/json'}},
@@ -170,6 +172,7 @@ def test_api_can_suppress_timeout_toast_for_background_pollers():
         global.location={{href:'http://example.test/hermes/',pathname:'/hermes/',search:''}};
         global.window={{location:global.location}};
         global.showToast=(msg,ms,type)=>events.push({{msg:String(msg),ms,type}});
+            global.t=(k,...a)=>{{const M={{workspace_retry_timeout:'Request timed out',update_lock_request_failure:'Lock-check request failed: {{0}}'}};return (M[k]||String(k)).replace(/\{{(\d+)\}}/g,(m,i)=>a[i]!==undefined?String(a[i]):m);}};
         global.fetch=(url,opts)=>new Promise(()=>{{
           if(opts&&opts.signal)opts.signal.addEventListener('abort',()=>events.push({{aborted:true}}));
         }});
@@ -254,6 +257,7 @@ def test_lock_recovery_waits_for_update_and_keeps_timeout_cleanup():
             const btn={{dataset:{{target}},disabled:false,textContent:'Retry update'}};
             global.$=()=>error;
             global.showToast=msg=>events.push(String(msg));
+            global.t=(k,...a)=>{{const M={{workspace_retry_timeout:'Request timed out',update_lock_request_failure:'Lock-check request failed: {{0}}'}};return (M[k]||String(k)).replace(/\{{(\d+)\}}/g,(m,i)=>a[i]!==undefined?String(a[i]):m);}};
             global.sessionStorage={{removeItem:key=>events.push(key)}};
             global._waitForServerThenReload=()=>events.push('reload');
             global.fetch=(url,opts)=>{{
@@ -332,7 +336,6 @@ def test_passive_background_polls_suppress_timeout_toasts():
     assert 'api("/api/approval/pending?session_id=" + encodeURIComponent(sid),{timeoutToast:false})' in messages
     assert 'api("/api/clarify/pending?session_id=" + encodeURIComponent(sid),{timeoutToast:false})' in messages
     assert "api('/api/dashboard/status',{timeoutToast:false})" in ui
-    assert "api('/api/system/health',{timeoutToast:false})" in ui
     assert "api('/api/health/agent',{timeoutToast:false})" in ui
     assert "api(`/api/crons/status?job_id=${encodeURIComponent(jobId)}`,{timeoutToast:false})" in panels
 

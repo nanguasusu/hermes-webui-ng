@@ -1372,7 +1372,6 @@ def test_insights_frontend_has_daily_chart_styles_and_range_switching_hooks():
     assert 'aria-hidden="true"' in INDEX_HTML
     assert ".insights-daily-token-chart" in STYLE_CSS
     assert ".insights-daily-bar-output" in STYLE_CSS
-    assert ".insights-model-cost" in STYLE_CSS
     assert ".insights-model-team" not in STYLE_CSS
 
 
