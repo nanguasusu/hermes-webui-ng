@@ -194,13 +194,21 @@
   fullscreen.addEventListener('click', async () => {
     const expanded = !panel.classList.contains('is-fullscreen');
     setExpanded(expanded);
-    // 不用原生 Fullscreen API：安卓 Chrome 会弹「拖动顶部退出全屏」的系统提示，
-    // 在面板里很碍事。改成页面内全屏 + 尝试锁横屏（失败就手动横屏）。
     if (expanded) {
+      // 自动横屏要靠系统全屏：安卓 Chrome 只在全屏状态下允许锁方向。
+      try {
+        if (panel.requestFullscreen) await panel.requestFullscreen();
+        else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+      } catch {}
       try { await screen.orientation?.lock?.('landscape'); } catch {}
     } else {
       try { screen.orientation?.unlock?.(); } catch {}
+      if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch {} }
     }
+  });
+
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) setExpanded(false);
   });
 
   document.addEventListener('keydown', (event) => {
