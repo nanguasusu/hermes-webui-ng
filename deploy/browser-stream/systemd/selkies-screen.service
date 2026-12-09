@@ -14,7 +14,7 @@ RuntimeDirectory=selkies-hermes
 RuntimeDirectoryMode=0700
 StateDirectory=selkies-hermes
 StateDirectoryMode=0700
-ExecStart=/opt/selkies/2.3.0/AppRun serve --addr=127.0.0.1 --port=16083 --basic-auth-user=hermes --wayland=false --mode=websockets --enable-resize=false --scaling-dpi=96 --encoder=h264enc --use-cpu=true --framerate=20-20 --rate-control-mode=crf --video-crf=23 --keyframe-interval=2 --video-bitrate=20000,4000-40000 --video-max-qp=34 --enable-clipboard=false --file-transfers=none --audio-enabled=false --file-manager-path=/var/lib/selkies-hermes/files
+ExecStart=/opt/selkies/2.3.0/AppRun serve --addr=127.0.0.1 --port=16083 --basic-auth-user=hermes --wayland=false --mode=websockets --enable-resize=false --scaling-dpi=96 --encoder=h264enc --use-cpu=true --framerate=20-20 --rate-control-mode=crf --video-crf=23 --keyframe-interval=2 --video-bitrate=20000,4000-40000 --video-max-qp=34 --enable-clipboard=true --clipboard-seamless=true --file-transfers=none --audio-enabled=false --file-manager-path=/var/lib/selkies-hermes/files
 Restart=on-failure
 
 [Install]
