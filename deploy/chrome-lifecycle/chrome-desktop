@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# 桌面/菜单入口：统一使用 chrome-me 的 profile 与实例，避免开出干净的第二个 profile。
+# 已由 systemd 托管（chrome-me.service），日志见 journalctl -u chrome-me。
+set -u
+
+PROFILE=/root/.chrome-profile/me
+CHROME=/usr/bin/google-chrome
+
+systemctl start chrome-me >/dev/null 2>&1 || true
+for _ in $(seq 1 20); do
+  pgrep -f 'remote-debugging-port=9335' >/dev/null && break
+  sleep 0.4
+done
+
+# 交给已有实例接手；若服务没起来，这里会自己拉一个带同一 profile 的窗口兜底
+exec "$CHROME" --no-sandbox --no-first-run --no-default-browser-check \
+  --user-data-dir="$PROFILE" \
+  --force-device-scale-factor=1 --window-size=1280,720 --window-position=0,0 \
+  "$@"

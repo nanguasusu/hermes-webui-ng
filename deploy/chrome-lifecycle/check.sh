@@ -31,6 +31,14 @@ for svc in chrome-me chrome-wake chrome-lifecycle; do
   pair "$HERE/systemd/$svc.service" "$UNIT_DIR/$svc.service" "$svc.service"
 done
 [[ -f $CONF ]] && ok "chrome-lifecycle.conf" || bad "缺少 $CONF"
+pair "$HERE/chrome-desktop" /usr/local/bin/chrome-desktop "chrome-desktop 启动器"
+for f in /root/.local/share/applications/google-chrome.desktop /root/Desktop/google-chrome.desktop; do
+  if [[ ! -f $f ]]; then bad "缺少桌面入口 $f"
+  elif grep -q '^Exec=/usr/bin/google-chrome-stable' "$f"; then bad "$f 仍指向默认 profile（会没有登录态）"
+  elif grep -q '^Exec=/usr/local/bin/chrome-desktop' "$f"; then ok "$f 走 chrome-desktop"
+  else bad "$f 的 Exec 不符合预期"
+  fi
+done
 
 echo "二、服务"
 for svc in chrome-lifecycle chrome-wake; do

@@ -59,6 +59,26 @@ else
 fi
 
 install -o root -g root -m 0755 "$HERE/chrome-mode" /usr/local/bin/chrome-mode
+install -o root -g root -m 0755 "$HERE/chrome-desktop" /usr/local/bin/chrome-desktop
+
+# 桌面和菜单入口统一走 chrome-desktop，避免点开一个没有登录态的默认 profile。
+# 注意：装包钩子会把 /usr/share/applications 的 .desktop 重新复制到桌面，届时再跑一次本脚本即可。
+ensure_desktop_entry() {
+  local src=/usr/share/applications/google-chrome.desktop
+  local user=/root/.local/share/applications/google-chrome.desktop
+  [[ -f $src ]] || return 0
+  install -d -m 0755 /root/.local/share/applications
+  [[ -f $user ]] || install -o root -g root -m 0755 "$src" "$user"
+  local f
+  for f in "$user" /root/Desktop/google-chrome.desktop; do
+    [[ -f $f ]] || continue
+    sed -i \
+      -e 's|^Exec=/usr/bin/google-chrome-stable --no-sandbox %U$|Exec=/usr/local/bin/chrome-desktop %U|' \
+      -e 's|^Exec=/usr/bin/google-chrome-stable --no-sandbox$|Exec=/usr/local/bin/chrome-desktop|' \
+      -e 's|^Exec=/usr/bin/google-chrome-stable --no-sandbox --incognito$|Exec=/usr/local/bin/chrome-desktop --incognito|' "$f"
+  done
+}
+ensure_desktop_entry
 
 if (( ${#CHANGED[@]} == 0 )); then
   echo "已是最新，没有重启任何服务。"
