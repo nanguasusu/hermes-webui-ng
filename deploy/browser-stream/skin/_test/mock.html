@@ -70,16 +70,18 @@
   x.fillText('顶部菜单栏 / 底部 dock 必须完整可见', 720, 486);
 
   // 模拟 Selkies 的 contain 内联几何（画布按原比例居中，四周留出容器黑底）
-  var box = c.parentElement;
-  var cw = box.clientWidth, ch = box.clientHeight;
-  var ratio = 1440 / 900, boxRatio = cw / ch;
-  var w, h;
-  if (ratio > boxRatio) { w = cw; h = cw / ratio; } else { h = ch; w = ch * ratio; }
-  c.style.position = 'absolute';
-  c.style.width = w + 'px';
-  c.style.height = h + 'px';
-  c.style.left = (cw - w) / 2 + 'px';
-  c.style.top = (ch - h) / 2 + 'px';
+  requestAnimationFrame(function () {
+    var box = c.parentElement;
+    var cw = box.clientWidth, ch = box.clientHeight;
+    var ratio = 1440 / 900, boxRatio = cw / ch;
+    var w, h;
+    if (ratio > boxRatio) { w = cw; h = cw / ratio; } else { h = ch; w = ch * ratio; }
+    c.style.position = 'absolute';
+    c.style.width = w + 'px';
+    c.style.height = h + 'px';
+    c.style.left = (cw - w) / 2 + 'px';
+    c.style.top = (ch - h) / 2 + 'px';
+  });
 })();
 </script>
 <script src="../fill.js"></script>
