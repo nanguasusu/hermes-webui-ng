@@ -1,12 +1,12 @@
-/* Hermes 串流皮肤 · 黑边填充（米色 + 手绘小元素）
+/* Hermes 串流皮肤 · 黑边填充（白色方格纸）
    串流画面按原始比例居中，两侧/上下留出的 letterbox 区域原本是纯黑。
-   这里换成米色底 + 手绘感装饰，由 fill.js 画在 #hermes-fill-bg 上。
+   这里换成白色方格纸，由 fill.js 画在 #hermes-fill-bg 上。
    画面层（#videoCanvas，z-index:2）与输入层（#overlayInput，z-index:3）
    的层级、几何都不改动，鼠标映射不受影响。 */
 
 /* 与画布同色，任何缝隙都不会露出深色底 */
 .video-container {
-  background-color: #f8f1e4 !important;
+  background-color: #ffffff !important;
 }
 
 #hermes-fill-bg {
