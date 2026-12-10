@@ -1,6 +1,7 @@
 /* Hermes 串流皮肤 · 黑边填充
    串流画面按原始比例居中，两侧/上下留出的 letterbox 区域原本是纯黑。
-   这里把该区域换成「画面自身的模糊延展」：看起来像桌面继续延伸出去，
+   这里把该区域换成「画面最外侧边缘色的延展」：填出来的是一条与画面边缘
+   同色的平滑渐变，交界处看不出接缝，也不会带上桌面图标的残影。
    既不裁切画面，也不做任何拉伸。
    画面层（#videoCanvas，z-index:2）与输入层（#overlayInput，z-index:3）
    的层级、几何都不改动，鼠标映射不受影响。 */
@@ -19,6 +20,6 @@
   z-index: 0 !important;
   pointer-events: none !important;
   user-select: none !important;
-  transform: scale(1.08);
-  filter: blur(26px) saturate(1.15) brightness(0.99);
+  /* 不再做高斯模糊：色带本身就是与画面边缘同色的平滑渐变，
+     blur 只会让容器最外几像素采样到外部而发暗。 */
 }

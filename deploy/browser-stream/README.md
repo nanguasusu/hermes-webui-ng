@@ -27,21 +27,22 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 桌面是 1440×900（16:10），浏览器视口往往更宽（16:9），Selkies 又不开 `--enable-resize`，
 画面只能按原比例居中，两侧留纯黑。`skin/` 就是补这个口子：
 
-- `fill.js`：在 `.video-container` 里垫一张 1/8 尺寸的 canvas，每 400ms 把 `#videoCanvas`
-  当前帧按 cover 画进去。
-- `fill.css`：把这张 canvas 模糊放大（`blur(26px) saturate(1.15) brightness(0.99)`，`scale(1.08)`）
-  铺满容器，作为画面下方的延展背景。
+- `fill.js`：算出画面在容器里的实际矩形，垫一张 1/4 尺寸的 canvas。左右（或上下）黑边区域
+  用**画面最外侧 2% 边缘带**的颜色沿该方向拉伸填满，整幅画面平均色做底防缝隙。
+- `fill.css`：这张 canvas 铺满容器、`z-index:0`，只做位置约束，不再加高斯模糊。
 
-于是黑边变成桌面自身的模糊延伸：**画面不裁、不拉，几何和鼠标映射都不动**
+于是黑边变成桌面边缘色的自然延伸：**画面不裁、不拉，几何和鼠标映射都不动**
 （`#videoCanvas` 仍是 z-index:2，输入层 `#overlayInput` 仍是 3）。
+早期版本把整幅画面按 cover 放大再模糊，桌面左侧的图标列会被糊成一片残影，已经弃用。
 
 Selkies 没有自定义 CSS 入口（`--web-root` 要接管整个前端，升级就得重做），
 所以走 nginx `sub_filter` 在 `</body>` 前挂两个标签，静态文件由 `/browser-view/_skin/` 直出：
 
-- 改 `skin/` 里的文件**刷新页面即生效**，不用 `install.sh`，也不用重启任何服务。
-- 新增/删除皮肤文件才需要跑 `install.sh`（它只 reload nginx，不断正在看的画面）。
-- 想调观感改 `fill.css` 的 `blur` / `brightness` / `scale`；不想模糊延展就把
-  `sub_filter` 那段注释掉回 origin 纯黑。
+- 改 `skin/` 里的文件后跑 `install.sh`：它只覆盖 `/etc` 下的副本，没有服务重启，也不 reload nginx；
+  浏览器刷新页面就生效（nginx 对 alias 下的文件每次请求都读磁盘）。
+- 新增/删除皮肤文件同样只需 `install.sh`，`sub_filter` 那段不用动。
+- 想改观感：`fill.js` 的 `EDGE`（取多宽的边缘带算延展色）、`PERIOD_MS`（刷新间隔）；
+  不想填充就把 `sub_filter` 那段注释掉，回到 origin 纯黑。
 
 `skin/_test/mock.html` 是按真实比例（1792×1009 窗口 / 1440×900 画面）做的复现页，
 可直接用 headless Chrome 截图对比改动前后。
