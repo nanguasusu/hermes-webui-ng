@@ -22,6 +22,30 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 
 面板直接显示整个 `:99` 桌面（Selkies 原版画面），不裁剪到 Chrome 窗口。
 
+## 黑边填充（`skin/`）
+
+桌面是 1440×900（16:10），浏览器视口往往更宽（16:9），Selkies 又不开 `--enable-resize`，
+画面只能按原比例居中，两侧留纯黑。`skin/` 就是补这个口子：
+
+- `fill.js`：在 `.video-container` 里垫一张 1/8 尺寸的 canvas，每 400ms 把 `#videoCanvas`
+  当前帧按 cover 画进去。
+- `fill.css`：把这张 canvas 模糊放大（`blur(26px) saturate(1.15) brightness(0.99)`，`scale(1.08)`）
+  铺满容器，作为画面下方的延展背景。
+
+于是黑边变成桌面自身的模糊延伸：**画面不裁、不拉，几何和鼠标映射都不动**
+（`#videoCanvas` 仍是 z-index:2，输入层 `#overlayInput` 仍是 3）。
+
+Selkies 没有自定义 CSS 入口（`--web-root` 要接管整个前端，升级就得重做），
+所以走 nginx `sub_filter` 在 `</body>` 前挂两个标签，静态文件由 `/browser-view/_skin/` 直出：
+
+- 改 `skin/` 里的文件**刷新页面即生效**，不用 `install.sh`，也不用重启任何服务。
+- 新增/删除皮肤文件才需要跑 `install.sh`（它只 reload nginx，不断正在看的画面）。
+- 想调观感改 `fill.css` 的 `blur` / `brightness` / `scale`；不想模糊延展就把
+  `sub_filter` 那段注释掉回 origin 纯黑。
+
+`skin/_test/mock.html` 是按真实比例（1792×1009 窗口 / 1440×900 画面）做的复现页，
+可直接用 headless Chrome 截图对比改动前后。
+
 ## 端口
 
 | 端口 | 谁 | 说明 |
@@ -39,6 +63,7 @@ Xvfb :99 (1440x900)  →  Chrome --remote-debugging-port=9334
 | `deploy/browser-stream/nginx.conf` | `/etc/hermes-browser-proxy/nginx.conf` |
 | `deploy/browser-stream/auth.js` | `/etc/hermes-browser-proxy/auth.js` |
 | `deploy/browser-stream/upstream-auth.py` | `/etc/hermes-browser-proxy/upstream-auth.py` |
+| `deploy/browser-stream/skin/*.{css,js}` | `/etc/hermes-browser-proxy/skin/`（经 `/browser-view/_skin/` 直出） |
 | `deploy/browser-stream/systemd/*.service` | `/etc/systemd/system/*.service`（xvfb99、selkies-screen、hermes-browser-proxy） |
 
 Chrome 本身和它的端口不归这里管：休眠/唤醒见 `deploy/chrome-lifecycle/`。

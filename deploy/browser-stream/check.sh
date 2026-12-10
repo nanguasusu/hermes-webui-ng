@@ -25,6 +25,10 @@ echo "一、文件一致性（仓库 ↔ 机器）"
 pair "$HERE/nginx.conf"       "$ETC/nginx.conf"       "nginx.conf"
 pair "$HERE/auth.js"          "$ETC/auth.js"          "auth.js"
 pair "$HERE/upstream-auth.py" "$ETC/upstream-auth.py" "upstream-auth.py"
+for asset in "$HERE"/skin/*.css "$HERE"/skin/*.js; do
+  [[ -f $asset ]] || continue
+  pair "$asset" "$ETC/skin/$(basename "$asset")" "skin/$(basename "$asset")"
+done
 for svc in "${SERVICES[@]}"; do
   pair "$HERE/systemd/$svc.service" "$UNIT_DIR/$svc.service" "$svc.service"
 done
@@ -51,6 +55,14 @@ status_code=$(curl -s -o /dev/null -w '%{http_code}' -m 8 http://127.0.0.1:16084
 if [[ $status_code == 401 ]]; then ok "状态端点未登录返回 401（鉴权生效）"
 elif [[ $status_code == 404 ]]; then bad "状态端点 404（nginx 里没这条 location，跑 install.sh）"
 else bad "状态端点返回 $status_code（期望 401）"; fi
+
+skin_code=$(curl -s -o /dev/null -w '%{http_code}' -m 8 http://127.0.0.1:16084/browser-view/_skin/fill.css || true)
+if [[ $skin_code == 401 ]]; then ok "串流皮肤资源受鉴权保护（401）"
+elif [[ $skin_code == 404 ]]; then bad "串流皮肤 404（nginx 缺 /browser-view/_skin/ location，跑 install.sh）"
+else bad "串流皮肤返回 $skin_code（期望 401）"; fi
+
+if grep -q "sub_filter '</body>'" "$ETC/nginx.conf"; then ok "nginx 已配置皮肤注入（sub_filter）"
+else bad "nginx 未配置皮肤注入（sub_filter）"; fi
 
 life_body=$(curl -s -m 5 --unix-socket /run/chrome-lifecycle/control.sock http://x/status || true)
 if [[ $life_body == *'"running"'* ]]; then ok "生命周期状态可读：$life_body"

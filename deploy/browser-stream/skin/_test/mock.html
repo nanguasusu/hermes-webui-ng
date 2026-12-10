@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>letterbox fill test</title>
+<style>
+  /* —— Selkies 注入的原样式（关键部分，保持 cascade 真实）—— */
+  html, body { margin: 0; background-color: #000; color: #fff; height: 100%; }
+  #app { display: flex; flex-direction: column; height: 100vh; width: 100%; }
+  .video-container {
+    flex-grow: 1; flex-shrink: 1;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    height: 100%; width: 100%; position: relative; overflow: hidden;
+  }
+  .video-container video, .video-container canvas, .video-container #overlayInput {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  }
+  .video-container video { max-width: none; max-height: none; object-fit: contain; display: none; }
+  .video-container #videoCanvas { z-index: 2; pointer-events: none; display: block; }
+  .video-container #overlayInput { opacity: 0; z-index: 3; }
+  /* 模拟 Selkies 给 canvas 设的内联 geometry（contain + 居中） */
+  #videoCanvas { object-fit: contain; }
+</style>
+<link rel="stylesheet" href="../fill.css">
+</head>
+<body>
+<div id="app">
+  <div class="video-container">
+    <canvas id="videoCanvas" width="1440" height="900"></canvas>
+  </div>
+</div>
+<script>
+/* 画一张假的 1440x900 桌面：渐变壁纸 + 顶部菜单栏 + 左侧图标 + 底部 dock */
+(function () {
+  var c = document.getElementById('videoCanvas');
+  var x = c.getContext('2d');
+  var g = x.createLinearGradient(0, 0, 1440, 900);
+  g.addColorStop(0, '#a8c8f0'); g.addColorStop(0.45, '#c9d8f5');
+  g.addColorStop(0.75, '#e2c8ef'); g.addColorStop(1, '#c8b2e8');
+  x.fillStyle = g; x.fillRect(0, 0, 1440, 900);
+
+  // 顶部菜单栏
+  x.fillStyle = 'rgba(240,244,252,0.72)'; x.fillRect(0, 0, 1440, 30);
+  x.fillStyle = '#3a3f55'; x.font = '14px sans-serif';
+  x.fillText('活动  访达  文件  编辑  显示  前往  窗口  帮助', 260, 20);
+
+  // 桌面图标
+  var icons = ['主目录', '文件系统', 'ImageMagick', 'Google Chrome', 'ChatGPT'];
+  icons.forEach(function (name, i) {
+    var y = 90 + i * 96;
+    x.fillStyle = 'rgba(255,255,255,0.85)';
+    x.beginPath(); x.roundRect(140, y, 62, 62, 12); x.fill();
+    x.fillStyle = '#2b3550'; x.font = '13px sans-serif'; x.textAlign = 'center';
+    x.fillText(name, 171, y + 82);
+    x.textAlign = 'left';
+  });
+
+  // 底部 dock
+  x.fillStyle = 'rgba(250,250,255,0.55)';
+  x.beginPath(); x.roundRect(520, 828, 400, 58, 16); x.fill();
+  for (var i = 0; i < 6; i++) {
+    x.fillStyle = ['#8fd0f5', '#2f3440', '#5a8fe0', '#3a6fd8', '#4a90e2', '#9fd8f2'][i];
+    x.beginPath(); x.roundRect(534 + i * 64, 836, 46, 42, 10); x.fill();
+  }
+
+  // 中心放一段文字，方便判断是否被裁切
+  x.fillStyle = 'rgba(30,40,60,0.55)'; x.font = 'bold 40px sans-serif'; x.textAlign = 'center';
+  x.fillText('CENTRE SAFE AREA', 720, 450);
+  x.font = '18px sans-serif';
+  x.fillText('顶部菜单栏 / 底部 dock 必须完整可见', 720, 486);
+
+  // 模拟 Selkies 的 contain 内联几何（画布按原比例居中，四周留出容器黑底）
+  var box = c.parentElement;
+  var cw = box.clientWidth, ch = box.clientHeight;
+  var ratio = 1440 / 900, boxRatio = cw / ch;
+  var w, h;
+  if (ratio > boxRatio) { w = cw; h = cw / ratio; } else { h = ch; w = ch * ratio; }
+  c.style.position = 'absolute';
+  c.style.width = w + 'px';
+  c.style.height = h + 'px';
+  c.style.left = (cw - w) / 2 + 'px';
+  c.style.top = (ch - h) / 2 + 'px';
+})();
+</script>
+<script src="../fill.js"></script>
+</body>
+</html>

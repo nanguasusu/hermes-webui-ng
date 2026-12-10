@@ -48,6 +48,13 @@ sync_file "$HERE/nginx.conf"       "$ETC/nginx.conf"       0644 nginx.conf
 sync_file "$HERE/auth.js"          "$ETC/auth.js"          0644 auth.js
 sync_file "$HERE/upstream-auth.py" "$ETC/upstream-auth.py" 0644 upstream-auth.py
 
+# 串流皮肤：nginx 通过 sub_filter 挂进 Selkies 页面，静态文件由 /browser-view/_skin/ 直出。
+install -d -m 0755 "$ETC/skin"
+for asset in "$HERE"/skin/*.css "$HERE"/skin/*.js; do
+  [[ -f $asset ]] || continue
+  sync_file "$asset" "$ETC/skin/$(basename "$asset")" 0644 "skin/$(basename "$asset")"
+done
+
 # 手机版控制器已下线：清理旧版安装残留（幂等）。
 legacy_removed=0
 if [[ -e $ETC/mobile-mode.mjs ]]; then
